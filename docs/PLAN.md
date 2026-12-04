@@ -1,4 +1,4 @@
-# Plan de Implementación (PLAN) — Yavix-Logix
+# Plan de Implementación (PLAN) — Yavix-Logixx
 
 ## Fase 1: Cimientos, Base de Datos y Seguridad Base
 - [ ] Inicializar proyecto Next.js 15 con TypeScript estricto, Tailwind CSS y Shadcn/UI.
