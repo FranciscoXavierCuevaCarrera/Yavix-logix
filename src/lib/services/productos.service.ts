@@ -1,0 +1,103 @@
+import type { Producto, ProductoSinCostos } from "@/types/producto";
+
+const productosMock: Producto[] = [
+  {
+    id: "prod-001",
+    sku: "CEL-SAM-S24-256",
+    nombre: "Smartphone Galaxy S24 256GB Negro",
+    marca: "Samsung",
+    categoria: "Celulares",
+    requiereSerie: true,
+    mesesGarantia: 12,
+    stockMinimo: 8,
+    costoPromedio: 680.0,
+    precioVenta: 899.0,
+    activo: true,
+  },
+  {
+    id: "prod-002",
+    sku: "LAP-LEN-TP14-G4",
+    nombre: "Laptop ThinkPad E14 Gen 5 Core i7 16GB",
+    marca: "Lenovo",
+    categoria: "Laptops",
+    requiereSerie: true,
+    mesesGarantia: 24,
+    stockMinimo: 4,
+    costoPromedio: 890.0,
+    precioVenta: 1180.0,
+    activo: true,
+  },
+  {
+    id: "prod-003",
+    sku: "TAB-APP-IPAD10-64",
+    nombre: "Tablet iPad 10ma Generación 64GB Wi-Fi",
+    marca: "Apple",
+    categoria: "Tablets",
+    requiereSerie: true,
+    mesesGarantia: 12,
+    stockMinimo: 5,
+    costoPromedio: 340.0,
+    precioVenta: 449.0,
+    activo: true,
+  },
+  {
+    id: "prod-004",
+    sku: "CON-SNY-PS5-SLIM",
+    nombre: "Consola PlayStation 5 Slim 1TB Edición Estándar",
+    marca: "Sony",
+    categoria: "Consolas",
+    requiereSerie: true,
+    mesesGarantia: 12,
+    stockMinimo: 3,
+    costoPromedio: 465.0,
+    precioVenta: 620.0,
+    activo: true,
+  },
+  {
+    id: "prod-005",
+    sku: "ACC-ANK-CHG-65W",
+    nombre: "Cargador Rápido USB-C GaN 65W",
+    marca: "Anker",
+    categoria: "Accesorios",
+    requiereSerie: false,
+    mesesGarantia: 6,
+    stockMinimo: 20,
+    costoPromedio: 18.5,
+    precioVenta: 34.9,
+    activo: true,
+  },
+  {
+    id: "prod-006",
+    sku: "ACC-SPG-FND-S24",
+    nombre: "Funda Protectora Antigolpes Galaxy S24",
+    marca: "Spigen",
+    categoria: "Accesorios",
+    requiereSerie: false,
+    mesesGarantia: 3,
+    stockMinimo: 25,
+    costoPromedio: 9.0,
+    precioVenta: 22.0,
+    activo: true,
+  },
+];
+
+export async function obtenerProductos(): Promise<Producto[]> {
+  return productosMock.map((producto) => ({ ...producto }));
+}
+
+export async function obtenerProductosSinCostos(): Promise<
+  ProductoSinCostos[]
+> {
+  return productosMock.map((producto) => ({
+    id: producto.id,
+    sku: producto.sku,
+    nombre: producto.nombre,
+    marca: producto.marca,
+    categoria: producto.categoria,
+    requiereSerie: producto.requiereSerie,
+    mesesGarantia: producto.mesesGarantia,
+    stockMinimo: producto.stockMinimo,
+    precioVenta: producto.precioVenta,
+    activo: producto.activo,
+  }));
+}
