@@ -1,0 +1,164 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RolUsuario {
+  ADMIN
+  GERENTE
+  OPERADOR_BODEGA
+  OPERADOR_COMPRAS
+  OPERADOR_VENTAS
+  OPERADOR_POSTVENTA
+}
+
+enum EstadoUnidad {
+  EN_TRANSITO
+  DISPONIBLE
+  RESERVADA
+  DESPACHADA
+  EN_RMA
+  BAJA
+}
+
+enum TipoMovimiento {
+  INGRESO
+  RESERVA
+  LIBERACION_RESERVA
+  DESPACHO
+  TRASLADO_SALIDA
+  TRASLADO_ENTRADA
+  DEVOLUCION_RMA
+  BAJA
+  AJUSTE
+}
+
+model Bodega {
+  id          String           @id @default(cuid())
+  codigo      String           @unique
+  nombre      String
+  direccion   String?
+  activa      Boolean          @default(true)
+  ubicaciones Ubicacion[]
+  unidades    UnidadFisica[]
+  stocks      StockAccesorio[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+model Ubicacion {
+  id          String           @id @default(cuid())
+  codigo      String
+  descripcion String?
+  activa      Boolean          @default(true)
+  bodegaId    String
+  bodega      Bodega           @relation(fields: [bodegaId], references: [id])
+  unidades    UnidadFisica[]
+  stocks      StockAccesorio[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@unique([bodegaId, codigo])
+}
+
+model UnidadFisica {
+  id            String                @id @default(cuid())
+  serial        String                @unique
+  imei          String?               @unique
+  estado        EstadoUnidad          @default(DISPONIBLE)
+  costoUnitario Decimal               @db.Decimal(12, 2)
+  productoId    String
+  producto      Producto              @relation(fields: [productoId], references: [id])
+  bodegaId      String
+  bodega        Bodega                @relation(fields: [bodegaId], references: [id])
+  ubicacionId   String?
+  ubicacion     Ubicacion?            @relation(fields: [ubicacionId], references: [id])
+  proveedorId   String?
+  proveedor     Proveedor?            @relation(fields: [proveedorId], references: [id])
+  historial     HistorialMovimiento[]
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  @@index([productoId, bodegaId, estado])
+}
+
+model StockAccesorio {
+  id                 String     @id @default(cuid())
+  productoId         String
+  producto           Producto   @relation(fields: [productoId], references: [id])
+  bodegaId           String
+  bodega             Bodega     @relation(fields: [bodegaId], references: [id])
+  ubicacionId        String?
+  ubicacion          Ubicacion? @relation(fields: [ubicacionId], references: [id])
+  cantidadDisponible Int        @default(0)
+  cantidadReservada  Int        @default(0)
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  @@index([productoId, bodegaId])
+}
+
+model HistorialMovimiento {
+  id              String         @id @default(cuid())
+  tipo            TipoMovimiento
+  cantidad        Int            @default(1)
+  estadoAnterior  EstadoUnidad?
+  estadoNuevo     EstadoUnidad?
+  bodegaOrigenId  String?
+  bodegaDestinoId String?
+  referenciaTipo  String?
+  referenciaId    String?
+  observacion     String?
+  unidadFisicaId  String?
+  unidadFisica    UnidadFisica?  @relation(fields: [unidadFisicaId], references: [id])
+  productoId      String
+  producto        Producto       @relation(fields: [productoId], references: [id])
+  usuarioId       String
+  usuario         Usuario        @relation(fields: [usuarioId], references: [id])
+  createdAt       DateTime       @default(now())
+
+  @@index([unidadFisicaId, createdAt])
+  @@index([productoId, createdAt])
+  @@index([referenciaTipo, referenciaId])
+}
+
+model Usuario {
+  id          String                @id @default(cuid())
+  nombre      String
+  email       String                @unique
+  rol         RolUsuario
+  activo      Boolean               @default(true)
+  movimientos HistorialMovimiento[]
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+}
+
+model Producto {
+  id            String                @id @default(cuid())
+  sku           String                @unique
+  nombre        String
+  categoria     String
+  esSerializado Boolean               @default(true)
+  stockMinimo   Int                   @default(0)
+  costoPromedio Decimal               @default(0) @db.Decimal(12, 2)
+  activo        Boolean               @default(true)
+  unidades      UnidadFisica[]
+  stocks        StockAccesorio[]
+  movimientos   HistorialMovimiento[]
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+}
+
+model Proveedor {
+  id          String         @id @default(cuid())
+  ruc         String         @unique
+  razonSocial String
+  activo      Boolean        @default(true)
+  unidades    UnidadFisica[]
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+}
