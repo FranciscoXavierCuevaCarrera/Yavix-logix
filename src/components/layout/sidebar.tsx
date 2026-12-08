@@ -1,12 +1,19 @@
+
 "use client";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { MODULOS } from "@/components/layout/modulos";
+import { modulosPermitidos, type Rol } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 
-export function Sidebar() {
+export function Sidebar({ rol }: { rol: Rol }) {
   const pathname = usePathname();
+  const permitidos = modulosPermitidos(rol);
+
+  const modulosVisibles = MODULOS.filter((modulo) =>
+    permitidos.includes(modulo.id)
+  );
 
   return (
     <aside className="fixed inset-y-0 left-0 z-30 flex w-64 flex-col border-r border-slate-200 bg-white">
@@ -22,7 +29,7 @@ export function Sidebar() {
       </div>
 
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
-        {MODULOS.map((modulo) => {
+        {modulosVisibles.map((modulo) => {
           const Icono = modulo.icono;
           const activo = pathname.startsWith(modulo.href);
 
