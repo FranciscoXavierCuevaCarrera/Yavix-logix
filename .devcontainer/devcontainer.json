@@ -1,0 +1,11 @@
+{
+  "name": "Yavix-Logix Dev",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:1-22-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/postgres:1": {
+      "version": "16"
+    }
+  },
+  "forwardPorts": [3000, 5432],
+  "postCreateCommand": "sudo service postgresql start && sudo -u postgres psql -c \"ALTER USER postgres WITH PASSWORD 'postgres';\" && sudo -u postgres psql -c \"CREATE DATABASE yavix_logix;\" || true"
+}
