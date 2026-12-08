@@ -1,32 +1,67 @@
 # Guía de Estilo y UX Operativa (STYLE) — Yavix-Logix
 
-## 1. Filosofía de Diseño: "Industrial Tech Clean"
-**Yavix-Logix** es una plataforma de operación diaria utilizada en oficinas administrativas y bodegas con iluminación variable. La interfaz prioriza legibilidad inmediata, alto contraste y mínima fricción operativa.
+## 1. Identidad Visual y Tipografía
+- **Estética:** Interfaz operativa de alta densidad y alto contraste, pensada para uso prolongado en bodega y oficina.
+- **Fuente UI:** `Inter` (sans-serif) para etiquetas, navegación y formularios.
+- **Fuente Técnica (Obligatoria):** `JetBrains Mono` (`font-mono tabular-nums`) para **todos** los identificadores: `sku`, `numeroSerie`, `imei1`, `imei2`, códigos de bodega (`BOD-UIO-01`), ubicaciones (`A-01-N2`), códigos de órdenes (`OC-2026-0001`, `TR-2026-0001`, `PED-2026-0001`, `RMA-2026-0001`) y cifras monetarias.
 
-## 2. Tipografía y Jerarquía Visual
-- **Fuente Principal (UI):** `Inter` o `Geist Sans`, limpia y legible en tablas densas.
-- **Fuente Monoespaciada (Obligatoria para Códigos):** `JetBrains Mono` o `Geist Mono` (`font-mono`).
-  - **Regla estricta:** Todo `SKU`, `Número de Serie`, `IMEI`, `Código de Ubicación`, `Código de OC/Pedido/RMA` y `Guía de Envío` debe renderizarse usando `font-mono` y `tabular-nums` para evitar confusiones visuales entre `0` (cero) y `O`, o `1` e `I`.
+## 2. Formatos Estandarizados de Códigos
+- **Bodega:** `BOD-{CIUDAD}-{NN}` (ej. `BOD-UIO-01`, `BOD-GYE-01`).
+- **Ubicación física:** `{PASILLO}-{ESTANTE}-{NIVEL}` (ej. `A-01-N2`).
+- **Documentos:** `OC-YYYY-NNNN`, `TR-YYYY-NNNN`, `PED-YYYY-NNNN`, `RMA-YYYY-NNNN`.
 
-## 3. Paleta de Colores Semántica (Tailwind CSS)
-- **Fondo Base:** Gris neutro claro (`slate-50` / `#F8FAFC`) con tarjetas blancas (`#FFFFFF`) y bordes sutiles (`slate-200`).
-- **Color Primario de Marca:** Azul Índigo (`indigo-600` / `#4F46E5`) para botones principales y elemento activo en el menú lateral.
-- **Badges de Estado Estandarizados:**
-  - `DISPONIBLE`: Verde Esmeralda (`bg-emerald-100 text-emerald-800 border-emerald-200`)
-  - `RESERVADO`: Ámbar (`bg-amber-100 text-amber-800 border-amber-200`)
-  - `EN_TRANSITO`: Azul Cielo (`bg-sky-100 text-sky-800 border-sky-200`)
-  - `DESPACHADO`: Gris Pizarra (`bg-slate-100 text-slate-700 border-slate-200`)
-  - `EN_RMA_CLIENTE`: Naranja (`bg-orange-100 text-orange-800 border-orange-200`)
-  - `EN_RMA_PROVEEDOR`: Púrpura (`bg-purple-100 text-purple-800 border-purple-200`)
-  - `BAJA` / `STOCK_CRITICO`: Rojo Carmesí (`bg-red-100 text-red-800 border-red-200`)
+## 3. Sistema de Badges por Entidad
 
-## 4. UX "Zero-Mouse" para Pantallas de Bodega (`/recepcion`, `/despachos`, `/traslados`)
-1. **Input de Escaneo Protagonista:** El componente `<BarcodeScannerInput />` debe tener altura mínima de `48px` (`h-12`), texto grande (`text-lg font-mono`), borde resaltado cuando está activo (`ring-2 ring-indigo-600`) y recuperar automáticamente el foco tras cada lectura.
-2. **Feedback Multisensorial Inmediato:**
-   - **Escaneo Exitoso:** Destello verde sutil en el contenedor, pitido agudo corto (`880Hz` con Web Audio API) e inserción inmediata al inicio de la lista sin recargar la página.
-   - **Error de Escaneo (serial duplicado, SKU incorrecto, equipo no disponible):** Alerta roja de alto contraste con mensaje claro en español, pitido grave (`220Hz`) y limpieza automática del input para el siguiente intento.
-3. **Botones Táctiles Amplios:** Los botones de confirmación en pantallas de bodega deben tener al menos `44px` de altura para facilitar el uso en tablets o monitores táctiles.
+### 3.1 `EstadoUnidad`
+| Estado | Color Tailwind | Uso |
+|---|---|---|
+| `DISPONIBLE` | `bg-emerald-100 text-emerald-800 border-emerald-300` | Listo en estantería |
+| `RESERVADO` | `bg-amber-100 text-amber-800 border-amber-300` | Escaneado en caja (Picking) |
+| `EN_TRANSITO` | `bg-blue-100 text-blue-800 border-blue-300` | En traslado entre bodegas |
+| `DESPACHADO` | `bg-slate-100 text-slate-700 border-slate-300` | Entregado a cliente |
+| `EN_RMA_CLIENTE` | `bg-orange-100 text-orange-800 border-orange-300` | Recibido en Postventa |
+| `EN_RMA_PROVEEDOR` | `bg-purple-100 text-purple-800 border-purple-300` | Enviado a proveedor |
+| `DEVUELTO_CLIENTE` | `bg-cyan-100 text-cyan-800 border-cyan-300` | Devuelto tras rechazo/revisión |
+| `BAJA` | `bg-rose-100 text-rose-800 border-rose-300` | Retirado definitivamente |
 
-## 5. Diseño de Tablas y Centro de Reportes
-- **Tablas Operativas:** Buscador instantáneo por serial o SKU en la cabecera, paginación clara y alineación a la derecha para todas las columnas numéricas y monetarias.
-- **Pantalla `/reportes` (Gerente):** Tarjetas superiores para elegir uno de los 5 reportes, barra horizontal de filtros, tabla de vista previa en pantalla y botones diferenciados para **Exportar Excel (.xlsx)** y **Exportar PDF**.
+### 3.2 `EstadoOrdenCompra`
+| Estado | Color Tailwind |
+|---|---|
+| `BORRADOR` | `bg-slate-100 text-slate-700 border-slate-300` |
+| `APROBADA` | `bg-blue-100 text-blue-800 border-blue-300` |
+| `PARCIAL` | `bg-amber-100 text-amber-800 border-amber-300` |
+| `COMPLETADA` | `bg-emerald-100 text-emerald-800 border-emerald-300` |
+| `CERRADA_PARCIAL` | `bg-indigo-100 text-indigo-800 border-indigo-300` |
+| `CANCELADA` | `bg-rose-100 text-rose-800 border-rose-300` |
+
+### 3.3 `EstadoTraslado`
+| Estado | Color Tailwind |
+|---|---|
+| `PENDIENTE` | `bg-slate-100 text-slate-700 border-slate-300` |
+| `EN_TRANSITO` | `bg-blue-100 text-blue-800 border-blue-300` |
+| `RECIBIDA` | `bg-emerald-100 text-emerald-800 border-emerald-300` |
+| `CANCELADA` | `bg-rose-100 text-rose-800 border-rose-300` |
+
+### 3.4 `EstadoPedido`
+| Estado | Color Tailwind |
+|---|---|
+| `PENDIENTE_DESPACHO` | `bg-amber-100 text-amber-800 border-amber-300` |
+| `EN_PREPARACION` | `bg-blue-100 text-blue-800 border-blue-300` |
+| `DESPACHADO` | `bg-emerald-100 text-emerald-800 border-emerald-300` |
+| `CANCELADO` | `bg-rose-100 text-rose-800 border-rose-300` |
+
+### 3.5 `EstadoRMA`
+| Estado | Color Tailwind |
+|---|---|
+| `RECIBIDO_CLIENTE` | `bg-orange-100 text-orange-800 border-orange-300` |
+| `EN_DIAGNOSTICO` | `bg-amber-100 text-amber-800 border-amber-300` |
+| `ENVIADO_PROVEEDOR` | `bg-purple-100 text-purple-800 border-purple-300` |
+| `RESUELTO_REEMPLAZO` | `bg-emerald-100 text-emerald-800 border-emerald-300` |
+| `RESUELTO_NOTA_CREDITO` | `bg-teal-100 text-teal-800 border-teal-300` |
+| `RECHAZADO` | `bg-rose-100 text-rose-800 border-rose-300` |
+
+## 4. Experiencia de Escaneo (Zero-Mouse & Política de Audio)
+- **Desbloqueo de Web Audio API:** Al abrir `/recepcion`, `/traslados` o `/despachos`, mostrar un banner/botón destacado **"Iniciar turno (Activar alertas de audio)"** que inicializa `AudioContext` tras el clic del operador y enfoca automáticamente el campo de escaneo.
+- **Feedback Inmediato:**
+  - Escaneo válido: destello verde (`bg-emerald-50`) + bip agudo corto (880 Hz, 100 ms) + limpieza y re-enfoque automático del input.
+  - Error (serial duplicado, estado inválido, conflicto de concurrencia o SKU incorrecto): destello rojo (`bg-rose-50`) + doble bip grave (220 Hz) + alerta persistente en pantalla.

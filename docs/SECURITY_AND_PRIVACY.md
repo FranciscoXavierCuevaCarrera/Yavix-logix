@@ -1,39 +1,49 @@
-# Seguridad y Privacidad (SECURITY & PRIVACY) — Yavix-Logix
+# Seguridad, Control de Acceso y Privacidad LOPDP — Yavix-Logix
 
-## 1. Matriz de Control de Acceso Basado en Roles (RBAC)
-
-La autorización debe validarse siempre en el servidor (`Server Actions` y `Route Handlers`) mediante `src/lib/permissions.ts`. Ocultar elementos únicamente en la interfaz no se considera seguridad.
+## 1. Matriz de Permisos (RBAC)
 
 | Módulo / Acción | GERENTE | ADMIN | COMPRAS | OPERADOR | POSTVENTA |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| Ver Catálogo y Stock (Cantidades) | Sí | Sí | Sí | Sí | Sí |
-| Ver Costos de Compra y Valorización ($) | Sí | Sí | Sí | No | No |
-| Crear / Editar Productos (SKU) | No | Sí | Sí | No | No |
-| Gestionar Proveedores y Órdenes de Compra | No | Sí | Sí | No | No |
-| Recepción Física y Escaneo Inbound | No | Sí | No | Sí | No |
-| Traslados entre Bodegas | No | Sí | No | Sí | No |
-| Crear Pedidos de Venta (Manual) | Sí | Sí | Sí | No | No |
-| Picking, Packing y Despacho | No | Sí | No | Sí | No |
-| Gestión de Garantías y RMA a Proveedor | No | Sí | No | No | Sí |
-| Dar de `BAJA` una Unidad Física | Sí | Sí | No | No | No |
-| Generar y Exportar Reportes Gerenciales | Sí | No | No | No | No |
-| Gestión de Usuarios, Roles y Bodegas | No | Sí | No | No | No |
+|---|:---:|:---:|:---:|:---:|:---:|
+| Ver Dashboard con KPIs Financieros y Costos | ✅ | ❌ | ✅ (Compras) | ❌ | ❌ |
+| Ver Catálogo de Productos y Proveedores | ✅ | ✅ | ✅ | ✅ (Sin costos) | ✅ (Sin costos) |
+| Crear / Editar SKUs, Proveedores y Precios | ❌ | ✅ | ✅ | ❌ | ❌ |
+| Ver Órdenes de Compra (`/compras`) | ✅ (Solo lectura) | ✅ | ✅ | ❌ | ❌ |
+| Crear, Aprobar y Cerrar Órdenes de Compra | ❌ | ✅ | ✅ | ❌ | ❌ |
+| Recepción Física de Mercadería (`/recepcion`) | ❌ | ✅ | ❌ | ✅ (Su bodega) | ❌ |
+| Traslados entre Bodegas (`/traslados`) | ✅ (Solo lectura) | ✅ | ❌ | ✅ (Su bodega) | ❌ |
+| Crear y Cancelar Pedidos Manuales (`/pedidos`) | ✅ | ✅ | ✅ | ❌ | ❌ |
+| Picking, Packing y Despacho (`/despachos`) | ❌ | ✅ | ❌ | ✅ (Su bodega) | ❌ |
+| Gestión de Garantías y RMA (`/postventa`) | ✅ (Solo lectura) | ✅ | ❌ | ❌ | ✅ |
+| Cierre de RMA (Baja automática de unidad por sistema) | ❌ | ✅ | ❌ | ❌ | ✅ |
+| Baja Manual de Inventario (daño/pérdida) | ✅ | ✅ | ❌ | ❌ | ❌ |
+| Centro de Reportes y Exportación (`/reportes`) | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Administración de Usuarios, Roles y Bodegas (`/admin`) | ❌ | ✅ | ❌ | ❌ | ❌ |
+| Ver Auditoría del Sistema (`LogAuditoriaSistema`) | ✅ | ✅ | ❌ | ❌ | ❌ |
+| Ejecutar Anonimización de PII (LOPDP) | ❌ | ✅ | ❌ | ❌ | ❌ |
 
-*Nota: El rol `ADMIN` puede consultar registros técnicos de auditoría del sistema, pero la generación y exportación de reportes gerenciales bajo demanda en `/reportes` es exclusiva del rol `GERENTE`.*
+> **Nota sobre bajas de inventario:** Existen dos flujos diferenciados. La **baja manual** (`BAJA_MANUAL`, ej. equipo dañado en bodega o extraviado) requiere rol `GERENTE` o `ADMIN` y se registra en `LogAuditoriaSistema`. La **baja automática por RMA** (`BAJA_RMA`) es una transición controlada por el sistema dentro de la transacción de cierre de un `CasoRMA` (`RESUELTO_REEMPLAZO` o `RESUELTO_NOTA_CREDITO`), ejecutada por `POSTVENTA` o `ADMIN`.
 
-## 2. Integridad y Trazabilidad Inmutable
-1. **Prohibición de Borrado Físico:** Ningún rol puede ejecutar `DELETE` en tablas transaccionales (`UnidadFisica`, `HistorialMovimiento`, `OrdenCompra`, `PedidoVenta`, `CasoRMA`). Las anulaciones se gestionan mediante cambio de estado (`CANCELADO` o `BAJA`) con motivo obligatorio.
-2. **Registro Automático de Auditoría:** Toda mutación crítica guarda el `usuarioId` obtenido directamente de la sesión autenticada en el servidor, nunca desde un campo enviado por el cliente.
-3. **Aislamiento de Costos (Data Sanitization):** Los DTOs devueltos al cliente para los roles `OPERADOR` y `POSTVENTA` deben excluir explícitamente los campos `costoPromedio`, `costoAdquisicion` y `costoUnitario`.
+## 2. Reglas de Autenticación y Sesiones
+- Contraseñas hasheadas con **bcrypt** (costo mínimo 12).
+- **Revalidación obligatoria en BD:** Cada Server Action y Route Handler verifica en PostgreSQL que `usuario.activo === true`, lee su `rol` actualizado y comprueba que `(NOW() - lastActivityAt) <= 8 horas`. Si un `ADMIN` desactiva a un usuario o le cambia el rol, el efecto es inmediato en la siguiente petición.
+- **Alcance por bodega:** Todo `OPERADOR` tiene asignado un `bodegaId` obligatorio. El backend inyecta `where: { bodegaId: sessionUser.bodegaId }` en todas sus operaciones de recepción, traslados y despachos, impidiendo manipular stock de otras bodegas incluso alterando el payload HTTP.
+- **Seed seguro:** `prisma/seed.ts` verifica `if (process.env.NODE_ENV === "production") throw new Error(...)` para impedir credenciales de prueba en entornos productivos.
 
-## 3. Privacidad de Datos Personales (PII)
-En cumplimiento con la Ley Orgánica de Protección de Datos Personales (LOPDP):
-- Los datos personales de clientes (`clienteNombre`, `clienteDocumento`, `clienteTelefono`, `clienteDireccion`) se recolectan únicamente para ejecutar el despacho y gestionar garantías.
-- En las vistas del rol `OPERADOR`, solo se muestran el nombre y dirección estrictamente necesarios para rotular el paquete, sin exponer historial completo de compras del cliente.
-- Toda exportación de reportes realizada desde `/api/reports/export` queda registrada con usuario, tipo de reporte, filtros aplicados y fecha/hora.
+## 3. Auditoría Inmutable
+1. **`HistorialMovimiento`:** Registra toda transición de estado de `UnidadFisica`.
+2. **`MovimientoAccesorio`:** Registra todo incremento, reserva, descuento o traslado en `StockAccesorio`.
+3. **`LogAuditoriaSistema`:** Registra eventos administrativos y sensibles:
+   - Exportación de reportes (qué reporte, formato, filtros, usuario, timestamp).
+   - Creación/desactivación de usuarios y cambios de rol o bodega.
+   - Modificaciones de `costoPromedio` o `precioVenta`.
+   - Bajas manuales de inventario.
+   - Procesos de anonimización LOPDP.
 
-## 4. Seguridad Técnica de la Aplicación
-- **Contraseñas:** Almacenadas únicamente mediante hash seguro (`bcrypt` con mínimo 12 rounds o `Argon2id`).
-- **Sesiones:** Cookies `HttpOnly`, `Secure` y `SameSite=Lax`, con expiración automática tras 8 horas de inactividad.
-- **Validación de Entradas:** Todo formulario y endpoint valida sus datos con esquemas estrictos de **Zod** antes de ejecutar consultas a PostgreSQL.
-- **Secretos y Credenciales:** Las variables de entorno (`.env`, `DATABASE_URL`, `AUTH_SECRET`) nunca se suben al repositorio y deben estar listadas en `.gitignore`.
+## 4. Protección de Datos Personales (LOPDP — Ecuador)
+- **Minimización de Datos por Rol:**
+  - `OPERADOR` en `/despachos` ve únicamente `clienteNombre`, `clienteDireccion` y `clienteTelefono` necesarios para generar la guía de envío; **no** tiene acceso a `clienteDocumento` (cédula/RUC), precios unitarios ni costos.
+  - `POSTVENTA` visualiza los datos del cliente estrictamente asociados al serial consultado para validar titularidad de garantía.
+- **Conservación Legal y Derecho de Supresión (Anonimización):**
+  - Por obligación tributaria y trazabilidad de activos, los registros de `PedidoVenta` no se eliminan físicamente.
+  - Una vez vencido el plazo legal de conservación tributaria (referencia general: **7 años** para documentación contable/tributaria ante el SRI) y expirada la vigencia de la garantía del equipo, un `ADMIN` puede ejecutar la acción de anonimización de PII sobre el pedido (`clienteAnonimizado = true`), reemplazando nombre, documento, teléfono y dirección por valores anonimizados y dejando registro en `LogAuditoriaSistema`.
+  - *Nota legal:* Validar los plazos exactos de retención, consentimiento informado y procedimiento de atención de derechos ARCO/LOPDP con asesoría legal antes del despliegue en producción.
