@@ -1,39 +1,37 @@
-# Plan de Implementación (PLAN) — Yavix-Logix
+# Plan de Implementación por Fases (PLAN) — Yavix-Logix
 
-## Fase 1: Cimientos, Base de Datos y Seguridad Base
-- [ ] Inicializar proyecto Next.js 15 con TypeScript estricto, Tailwind CSS y Shadcn/UI.
-- [ ] Configurar PostgreSQL y crear `prisma/schema.prisma` siguiendo `docs/DATABASE.md`.
-- [ ] Ejecutar migración inicial y crear `prisma/seed.ts` con usuarios de los 5 roles, bodegas, proveedores y productos de prueba.
-- [ ] Configurar Auth.js v5 (`src/lib/auth.ts`) y matriz de permisos RBAC (`src/lib/permissions.ts`).
-- [ ] Crear layout principal del dashboard con navegación lateral filtrada por rol.
+## Fase 1: Fundaciones, Base de Datos y Autenticación
+- [ ] **1A:** Inicializar Next.js 16 + TypeScript estricto + Tailwind v4 + Shadcn/UI + Prisma 7.
+- [ ] **1A:** Aplicar `prisma/schema.prisma`, configurar `.env.example` y crear `prisma/seed.ts` bloqueado en producción.
+- [ ] **1B:** Implementar Auth.js v5 + `requireAuth` con validación en BD (`activo`, `rol`, `lastActivityAt` 8 h y `bodegaId` para `OPERADOR`).
+- [ ] **1B:** Construir layout dinámico por rol, helpers de `LogAuditoriaSistema` y componentes de badges de los 5 enums.
 
-## Fase 2: Catálogo Maestro, Proveedores e Inventario Híbrido
-- [ ] Implementar CRUD de Proveedores y Productos (SKUs serializados y accesorios).
-- [ ] Implementar gestión de Bodegas y Ubicaciones físicas (`BODEGA-PASILLO-ESTANTE-NIVEL`).
-- [ ] Construir vista de `/inventario` con filtros por bodega/categoría y DTOs seguros sin costos para `OPERADOR` y `POSTVENTA`.
-- [ ] Crear buscador global instantáneo por `numeroSerie` o `imei` con línea de tiempo de `HistorialMovimiento`.
+## Fase 2: Administración, Catálogo y Compras
+- [ ] **2A:** Gestión de bodegas, ubicaciones (`A-01-N2`), usuarios y visor de `LogAuditoriaSistema` en `/admin`.
+- [ ] **2A:** CRUD de proveedores y productos en `/compras` (solo lectura para `GERENTE`).
+- [ ] **2B:** Ciclo completo de `OrdenCompra` (`BORRADOR` -> `APROBADA` -> `PARCIAL` -> `COMPLETADA` / `CERRADA_PARCIAL` / `CANCELADA`).
 
-## Fase 3: Abastecimiento (Compras) y Recepción por Escaneo
-- [ ] Desarrollar componente reutilizable `<BarcodeScannerInput />` con auto-focus, captura por `Enter` y feedback visual/sonoro.
-- [ ] Implementar módulo `/compras` para creación y seguimiento de Órdenes de Compra (`COMPRAS`, `ADMIN`).
-- [ ] Implementar módulo `/recepcion` para ingreso físico de seriales y accesorios contra Orden de Compra (`OPERADOR`, `ADMIN`).
-- [ ] Garantizar validación de unicidad global de seriales y actualización automática del estado de la OC (`PARCIAL` / `COMPLETADA`).
+## Fase 3: Recepción Física, Traslados e Inventario
+- [ ] **3A:** Implementar `AudioUnlockButton`, `ScannerInput` HID y `CameraScanner` (`@yudiel/react-qr-scanner`).
+- [ ] **3A:** Recepción de OC en `/recepcion` creando `UnidadFisica` en `DISPONIBLE` y actualizando `StockAccesorio` + `costoPromedio` ponderado + `MovimientoAccesorio`.
+- [ ] **3B:** Flujo de `OrdenTraslado` (`PENDIENTE` -> `EN_TRANSITO` -> `RECIBIDA`) con control de concurrencia.
+- [ ] **3B:** Buscador `/inventario` por serial/IMEI1/IMEI2/SKU, historial inmutable y `BAJA_MANUAL` (`GERENTE`/`ADMIN`).
 
-## Fase 4: Traslados, Pedidos Manuales y Despacho (Picking/Packing)
-- [ ] Construir módulo `/traslados` entre bodegas con escaneo de salida y recepción.
-- [ ] Construir módulo `/pedidos` para registro manual de ventas validando disponibilidad en bodega.
-- [ ] Construir pantalla de Picking & Packing en `/despachos` con escaneo obligatorio de cada serial empacado.
-- [ ] Automatizar cambio a `DESPACHADO`, registro de guía de envío y cálculo de `fechaFinGarantia`.
+## Fase 4: Pedidos Manuales y Despacho (Picking & Packing)
+- [ ] **4A:** Creación de `PedidoVenta` validando saldo vendible en `bodegaId` y reservando `StockAccesorio.cantidadReservada`.
+- [ ] **4B:** Picking & Packing en `/despachos` con `fechaInicioPreparacion`, escaneo atómico (`DISPONIBLE` -> `RESERVADO` -> `DESPACHADO`), `despachadoPorId` y cálculo de `fechaFinGarantiaCliente`.
 
-## Fase 5: Postventa y Garantías (RMA a Proveedor)
-- [ ] Construir módulo `/rma` con buscador por serial/IMEI y validación automática de garantía vigente y proveedor original.
-- [ ] Implementar apertura de `CasoRMA` (`RECIBIDO_CLIENTE` -> `EN_DIAGNOSTICO`).
-- [ ] Implementar envío de retorno al proveedor original (`EN_RMA_PROVEEDOR`) con guía de retorno.
-- [ ] Implementar cierre de RMA por reemplazo de equipo (vinculando nuevo serial) o nota de crédito.
+## Fase 5: Postventa y Garantías (RMA)
+- [ ] **5:** Consulta de vigencia de garantía cliente/proveedor y apertura de `CasoRMA`.
+- [ ] **5:** Flujo de rechazo/devolución física (`DEVUELTO_CLIENTE`) y envío a proveedor (`EN_RMA_PROVEEDOR`, `fechaEnvioProveedor`).
+- [ ] **5:** Cierre por reemplazo (garantía >= 90 días o saldo restante) o nota de crédito con `BAJA_RMA` automática y `fechaCierre`.
 
-## Fase 6: Centro de Reportes Gerenciales Bajo Demanda y Pulido Final
-- [ ] Implementar `src/lib/services/reports.service.ts` para los 5 reportes especificados en `docs/REPORTS.md`.
-- [ ] Construir generadores de exportación en **Excel (.xlsx)** con `exceljs` y **PDF** con `@react-pdf/renderer`.
-- [ ] Construir interfaz `/reportes` con filtros dinámicos, vista previa en tabla y descarga exclusiva para el rol `GERENTE`.
-- [ ] Construir Dashboard principal (`/`) con KPIs específicos por rol.
-- [ ] Ejecutar auditoría final de seguridad RBAC, pruebas de concurrencia y actualización de `README.md`.
+## Fase 6: Reportes Gerenciales Bajo Demanda
+- [ ] **6:** Centro `/reportes` (exclusivo `GERENTE`) con R1, R2, R3, R4 y R5.
+- [ ] **6:** Exportación `.xlsx` (`exceljs`) y `.pdf` (`@react-pdf/renderer`) auditada en `LogAuditoriaSistema`.
+
+## Fase 7: Endurecimiento, Concurrencia y LOPDP
+- [ ] **7:** Pruebas de concurrencia sobre escaneo simultáneo de un mismo serial (`updateMany` + `count === 1`).
+- [ ] **7:** Verificación de ausencia total de costos y `clienteDocumento` en respuestas al `OPERADOR`.
+- [ ] **7:** Verificación de alcance estricto por `bodegaId` y revocación inmediata de usuarios desactivados.
+- [ ] **7:** Acción de anonimización LOPDP en `/admin` + compilación limpia (`tsc --noEmit` y `npm run build`).
