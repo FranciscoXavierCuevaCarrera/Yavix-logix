@@ -1,33 +1,102 @@
+
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+
+import {
+  actualizarProveedor,
+  obtenerProveedorPorId,
+} from "@/lib/services/proveedores.service";
+import type { Proveedor } from "@/types/proveedor";
 
 import { ProveedorForm } from "../../proveedor-form";
-import { ProveedorResumenDemo } from "../../proveedor-resumen-demo";
-import type { Proveedor, ProveedorInput } from "../../proveedor-schema";
 
 interface EditarProveedorClientProps {
-  proveedor: Proveedor;
+  id: string;
 }
 
-export function EditarProveedorClient({
-  proveedor,
-}: EditarProveedorClientProps) {
-  const [proveedorActual, setProveedorActual] = useState<Proveedor>(proveedor);
-  const [ultimoEnvio, setUltimoEnvio] = useState<ProveedorInput | null>(null);
+export function EditarProveedorClient({ id }: EditarProveedorClientProps) {
+  const router = useRouter();
 
-  const handleUpdate = (data: ProveedorInput) => {
-    setProveedorActual((prev) => ({
-      ...prev,
-      ruc: data.ruc,
-      razonSocial: data.razonSocial,
-      contacto: data.contacto ?? null,
-      email: data.email ?? null,
-      telefono: data.telefono ?? null,
-    }));
-    setUltimoEnvio(data);
+  const [proveedor, setProveedor] = useState<Proveedor | null>(null);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [guardando, setGuardando] = useState(false);
+
+  useEffect(() => {
+    let cancelado = false;
+
+    async function cargarProveedor() {
+      try {
+        const datos = await obtenerProveedorPorId(id);
+
+        if (!cancelado) {
+          if (datos) {
+            setProveedor(datos);
+          } else {
+            setError("No se encontró el proveedor solicitado.");
+          }
+        }
+      } catch {
+        if (!cancelado) {
+          setError("No se pudo cargar el proveedor.");
+        }
+      } finally {
+        if (!cancelado) {
+          setCargando(false);
+        }
+      }
+    }
+
+    cargarProveedor();
+
+    return () => {
+      cancelado = true;
+    };
+  }, [id]);
+
+  const handleUpdate = async (data: Parameters<typeof actualizarProveedor>[1]) => {
+    setGuardando(true);
+
+    try {
+      await actualizarProveedor(id, data);
+      router.push("/catalogo/proveedores");
+      router.refresh();
+    } finally {
+      setGuardando(false);
+    }
   };
+
+  if (cargando) {
+    return (
+      <main className="min-h-screen bg-slate-50 p-6">
+        <p className="text-sm text-slate-600">Cargando proveedor...</p>
+      </main>
+    );
+  }
+
+  if (error || !proveedor) {
+    return (
+      <main className="min-h-screen bg-slate-50 p-6">
+        <div className="mx-auto max-w-xl space-y-4 rounded-lg border border-slate-200 bg-white p-6">
+          <h1 className="text-lg font-semibold text-slate-900">
+            Proveedor no encontrado
+          </h1>
+          <p className="text-sm text-slate-600">
+            {error ?? "No se encontró el proveedor solicitado."}
+          </p>
+          <Link
+            href="/catalogo/proveedores"
+            className="text-sm font-medium text-indigo-600 hover:underline"
+          >
+            Volver a proveedores
+          </Link>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6 lg:px-8">
@@ -43,39 +112,24 @@ export function EditarProveedorClient({
             <p className="text-sm text-slate-500">
               RUC actual:{" "}
               <span className="font-mono font-medium text-slate-700 tabular-nums">
-                {proveedorActual.ruc}
+                {proveedor.ruc}
               </span>
             </p>
           </div>
 
-          <div className="flex items-center gap-4 text-sm font-medium">
-            <Link
-              href="/catalogo/proveedores/nuevo"
-              className="text-indigo-600 hover:text-indigo-700 hover:underline"
-            >
-              Probar modo creación
-            </Link>
-            <Link
-              href={
-                proveedorActual.id === "prov-1"
-                  ? "/catalogo/proveedores/prov-2/editar"
-                  : "/catalogo/proveedores/prov-1/editar"
-              }
-              className="text-slate-600 hover:text-slate-900 hover:underline"
-            >
-              Cambiar demo
-            </Link>
-          </div>
+          <Link
+            href="/catalogo/proveedores"
+            className="text-sm font-medium text-indigo-600 hover:text-indigo-700 hover:underline"
+          >
+            Volver a proveedores
+          </Link>
         </div>
 
-        <ProveedorForm initialData={proveedorActual} onSubmit={handleUpdate} />
-
-        {ultimoEnvio ? (
-          <ProveedorResumenDemo
-            titulo="Cambios validados en modo edición (vista de prueba local)."
-            datos={ultimoEnvio}
-          />
-        ) : null}
+        <ProveedorForm
+          initialData={proveedor}
+          onSubmit={handleUpdate}
+          isLoading={guardando}
+        />
       </div>
     </main>
   );

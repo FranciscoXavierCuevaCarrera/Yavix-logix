@@ -1,17 +1,29 @@
+
 "use client";
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+
+import { crearProveedor } from "@/lib/services/proveedores.service";
 
 import { ProveedorForm } from "../proveedor-form";
-import { ProveedorResumenDemo } from "../proveedor-resumen-demo";
 import type { ProveedorInput } from "../proveedor-schema";
 
 export default function NuevoProveedorPage() {
-  const [ultimoEnvio, setUltimoEnvio] = useState<ProveedorInput | null>(null);
+  const router = useRouter();
+  const [guardando, setGuardando] = useState(false);
 
-  const handleCreate = (data: ProveedorInput) => {
-    setUltimoEnvio(data);
+  const handleCreate = async (data: ProveedorInput) => {
+    setGuardando(true);
+
+    try {
+      await crearProveedor(data);
+      router.push("/catalogo/proveedores");
+      router.refresh();
+    } finally {
+      setGuardando(false);
+    }
   };
 
   return (
@@ -28,21 +40,17 @@ export default function NuevoProveedorPage() {
           </div>
 
           <Link
-            href="/catalogo/proveedores/prov-1/editar"
+            href="/catalogo/proveedores"
             className="text-sm font-medium text-indigo-600 hover:text-indigo-700 hover:underline"
           >
-            Probar modo edición
+            Volver a proveedores
           </Link>
         </div>
 
-        <ProveedorForm onSubmit={handleCreate} />
-
-        {ultimoEnvio ? (
-          <ProveedorResumenDemo
-            titulo="Formulario validado en modo creación (vista de prueba local)."
-            datos={ultimoEnvio}
-          />
-        ) : null}
+        <ProveedorForm
+          onSubmit={handleCreate}
+          isLoading={guardando}
+        />
       </div>
     </main>
   );

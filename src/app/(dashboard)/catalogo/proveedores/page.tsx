@@ -4,10 +4,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 
-import {
-  obtenerProveedores,
-} from "@/lib/services/proveedores.service";
-
+import { obtenerProveedores } from "@/lib/services/proveedores.service";
 import type { Proveedor } from "@/types/proveedor";
 
 import {
@@ -62,7 +59,17 @@ export default function ProveedoresPage() {
     {
       clave: "razonSocial",
       titulo: "Razón social",
-      render: (proveedor) => proveedor.razonSocial,
+      render: (proveedor) => (
+        <div className="space-y-1">
+          <p>{proveedor.razonSocial}</p>
+          <Link
+            href={`/catalogo/proveedores/${proveedor.id}/editar`}
+            className="text-xs font-medium text-indigo-600 hover:text-indigo-800 hover:underline"
+          >
+            Editar proveedor
+          </Link>
+        </div>
+      ),
     },
     {
       clave: "contacto",
