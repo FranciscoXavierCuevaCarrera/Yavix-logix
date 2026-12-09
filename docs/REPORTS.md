@@ -1,53 +1,37 @@
 # Especificación de Reportes Gerenciales (REPORTS) — Yavix-Logix
 
-## 1. Reglas Generales del Módulo (`/reportes`)
-- **Acceso exclusivo:** Rol `GERENTE` (verificado en servidor por `requireAuth(["GERENTE"])`).
-- **Generación bajo demanda:** El gerente selecciona filtros (rango de fechas, bodega, proveedor, categoría), previsualiza en tabla paginada y descarga en **Excel (`.xlsx`)** o **PDF (`.pdf`)** vía `/api/reportes/[tipo]`.
-- **Auditoría obligatoria:** Cada descarga registra automáticamente una fila en `LogAuditoriaSistema` (`modulo: "REPORTES"`, `accion: "EXPORTAR_REPORTE"`, `detalleJson: { tipo, formato, filtros, totalRegistros }`).
+## 1. Reglas Generales del Módulo
+- **Acceso Exclusivo:** Solo el rol `GERENTE` puede acceder a `/reportes` y ejecutar descargas de reportes financieros y operativos bajo demanda.
+- **Generación Bajo Demanda:** Todos los reportes se calculan en tiempo real al momento en que el Gerente los solicita.
+- **Formatos de Exportación:**
+  - **Excel (.xlsx):** Generado con `exceljs`. Incluye hoja de resumen ejecutivo, hoja de datos detallados con filtros automáticos, formato de moneda (`$#,##0.00`) y fila de totales con fórmulas nativas.
+  - **PDF (.pdf):** Generado con `@react-pdf/renderer`. Incluye encabezado corporativo de Yavix-Logix, fecha y hora de generación, usuario solicitante, filtros aplicados, tabla paginada y pie de página.
 
----
+## 2. Catálogo de Reportes Bajo Demanda
 
-## 2. Catálogo de los 5 Reportes
+### Reporte 1: Inventario Valorizado y Stock Crítico
+- **Objetivo:** Conocer el capital exacto inmovilizado en bodega y detectar qué SKUs requieren reabastecimiento urgente.
+- **Filtros:** Bodega/Sucursal, Categoría, Marca, Solo stock crítico (checkbox).
+- **Columnas:** `SKU`, `Producto`, `Marca`, `Bodega`, `Tipo (Serial/Accesorio)`, `Stock Disponible`, `Stock Reservado`, `Stock Mínimo`, `Estado Stock (OK / CRÍTICO)`, `Costo Promedio Unitario ($)`, `Valor Total Inventario ($)`.
+- **Fórmula:** `Valor Total = (Stock Disponible + Stock Reservado) * Costo Promedio Unitario`.
 
-### R1. Inventario Valorizado y Stock por Bodega
-- **Filtros:** `bodegaId`, `categoria`, `soloBajoMinimo` (`Boolean`).
-- **Columnas:** `sku`, `nombre`, `marca`, `tipo` (`Serializado` / `Accesorio`), `bodega`, `stockDisponible`, `stockReservado`, `stockEnTransito`, `stockMinimo`, `estadoAlerta`, `costoUnitarioRef`, `valorTotal`.
-- **Reglas de Cálculo:**
-  - **Equipos Serializados (`requiereSerie = true`):**
-    - `stockDisponible`: `COUNT(UnidadFisica WHERE estado = 'DISPONIBLE')`
-    - `stockReservado`: `COUNT(UnidadFisica WHERE estado = 'RESERVADO')`
-    - `stockEnTransito`: `COUNT(UnidadFisica WHERE estado = 'EN_TRANSITO')`
-    - `valorTotal`: `SUM(costoAdquisicion)` real de todas las `UnidadFisica` en estado `DISPONIBLE`, `RESERVADO` y `EN_TRANSITO`.
-    - `costoUnitarioRef`: `valorTotal / (stockDisponible + stockReservado + stockEnTransito)`.
-  - **Accesorios (`requiereSerie = false`):**
-    - `stockDisponible`: `StockAccesorio.cantidadDisponible`
-    - `stockReservado`: `StockAccesorio.cantidadReservada`
-    - `stockEnTransito`: suma de cantidades en `OrdenTraslado` activas (`EN_TRANSITO`) con `bodegaOrigenId` o `bodegaDestinoId`.
-    - `costoUnitarioRef`: `Producto.costoPromedio` (actualizado por promedio ponderado en cada recepción de OC).
-    - `valorTotal`: `(cantidadDisponible + cantidadReservada) * costoPromedio`.
+### Reporte 2: Antigüedad de Inventario (Aging por Serial)
+- **Objetivo:** Identificar equipos electrónicos que llevan demasiado tiempo sin rotación para aplicar promociones o liquidaciones antes de que se devalúen.
+- **Filtros:** Bodega, Marca, Rango de días en bodega (`0-30 días`, `31-60 días`, `61-90 días`, `+90 días`).
+- **Columnas:** `SKU`, `Producto`, `Número de Serie`, `IMEI`, `Bodega`, `Ubicación`, `Proveedor`, `Fecha Ingreso`, `Días en Bodega`, `Costo Adquisición ($)`.
 
-### R2. Compras, Recepciones y Cumplimiento de Proveedores
-- **Filtros:** Rango de `createdAt`, `proveedorId`, `bodegaDestinoId`, `estado` (`OrdenCompra`).
-- **Columnas:** `codigoOC`, `fechaCreacion`, `proveedor`, `bodegaDestino`, `estado`, `unidadesOrdenadas`, `unidadesRecibidas`, `porcentajeCumplimiento`, `montoTotalOrdenado`, `montoRecibido`.
-- **Métricas de Cabecera:** Total invertido en el periodo, % de recepción completa y listado de OC con cierre parcial (`CERRADA_PARCIAL`).
+### Reporte 3: Despachos y Eficiencia Operativa (SLA)
+- **Objetivo:** Medir el volumen de salidas y la rapidez con la que bodega prepara y despacha los pedidos de clientes.
+- **Filtros:** Rango de fechas (`fechaDespacho`), Bodega, Operador responsable.
+- **Columnas:** `Código Pedido`, `Fecha Creación`, `Fecha Despacho`, `Tiempo Preparación (Horas)`, `Cliente`, `Bodega`, `Cantidad Equipos`, `Transportista`, `Guía de Envío`.
 
-### R3. Despachos, Ventas y SLA de Preparación
-- **Filtros:** Rango de `fechaDespacho`, `bodegaId`, `despachadoPorId`, `transportista`.
-- **Columnas:** `codigoPedido`, `fechaCreacion`, `fechaInicioPreparacion`, `fechaDespacho`, `tiempoPreparacionMinutos`, `tiempoTotalHoras`, `bodega`, `operadorResponsable` (`despachadoPor.nombre`), `transportista`, `guiaEnvio`, `totalUnidades`, `montoVenta`, `costoMercaderia`, `margenBruto`.
-- **Reglas de Cálculo:**
-  - `tiempoPreparacionMinutos`: `fechaDespacho - fechaInicioPreparacion` (si ambos existen).
-  - `costoMercaderia`: suma de `costoAdquisicion` de las unidades serializadas despachadas en el pedido + `cantidad * costoPromedio` de accesorios.
+### Reporte 4: Garantías y Tasa de Falla por Proveedor y Modelo (RMA)
+- **Objetivo:** Evaluar qué marcas o proveedores presentan mayor tasa de defectos y controlar el dinero retenido en garantías enviadas a proveedor.
+- **Filtros:** Rango de fechas, Proveedor, Marca, Estado RMA (`RECIBIDO_CLIENTE`, `EN_DIAGNOSTICO`, `ENVIADO_PROVEEDOR`, `RESUELTO_REEMPLAZO`, `RESUELTO_NOTA_CREDITO`, `RECHAZADO`).
+- **Columnas:** `Código RMA`, `Fecha Reclamo`, `SKU`, `Producto`, `Número de Serie`, `Proveedor`, `Falla Reportada`, `Estado RMA`, `Guía Retorno Proveedor`, `Costo Equipo ($)`, `Días en Proceso RMA`.
+- **KPI de Cabecera:** Porcentaje de falla = `(Total RMA del modelo / Total Unidades Vendidas del modelo) * 100`.
 
-### R4. Garantías, Tasas de Falla y RMA a Proveedor
-- **Filtros:** Rango de `createdAt`, `proveedorId`, `marca`, `estado` (`EstadoRMA`).
-- **Columnas:** `codigoRMA`, `numeroSerie`, `sku`, `marca`, `proveedor`, `estado`, `garantiaClienteVigente`, `garantiaProveedorVigente`, `fechaIngreso`, `fechaEnvioProveedor`, `fechaCierre`, `fechaEntregaCliente`, `diasEnProceso`.
-- **Reglas de Cálculo:**
-  - `diasEnProceso`: si `fechaCierre` existe, `(fechaCierre - createdAt)` en días; si el caso sigue abierto, `(NOW() - createdAt)`.
-  - **KPIs de Cabecera:** Tasa de falla por marca/proveedor (`RMAs / Unidades recibidas`), tiempo promedio de resolución y unidades dadas de baja por RMA.
-
-### R5. Auditoría de Movimientos y Trazabilidad Completa
-- **Filtros:** Rango de fechas, `numeroSerie` / `sku`, `usuarioId`, `accion`, `tipoLog` (`Seriales` | `Accesorios` | `Sistema`).
-- **Fuentes:**
-  - Pestaña 1 (`HistorialMovimiento`): trazabilidad completa por unidad serializada.
-  - Pestaña 2 (`MovimientoAccesorio`): ingresos, reservas, despachos y traslados de accesorios.
-  - Pestaña 3 (`LogAuditoriaSistema`): exportaciones de reportes, cambios de rol/usuarios, modificaciones de precios/costos, bajas manuales y anonimizaciones LOPDP.
+### Reporte 5: Auditoría de Movimientos y Trazabilidad
+- **Objetivo:** Rastrear cada movimiento físico o ajuste para investigaciones internas y control de mermas.
+- **Filtros:** Rango de fechas, Usuario, Tipo de Acción (`RECEPCION_OC`, `DESPACHO_PEDIDO`, `TRASLADO`, `INGRESO_RMA`, `RETORNO_PROVEEDOR`, `BAJA`), Número de Serie.
+- **Columnas:** `Fecha y Hora`, `Usuario`, `Rol`, `Acción`, `Número de Serie`, `SKU`, `Estado Anterior`, `Estado Nuevo`, `Documento Referencia`, `Notas`.

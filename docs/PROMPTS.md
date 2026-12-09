@@ -1,74 +1,52 @@
-# Prompts Atómicos de Ejecución para Antigravity — Yavix-Logix
+# Playbook de Prompts para Antigravity (PROMPTS) — Yavix-Logix
 
-Ejecuta **un sub-prompt a la vez**. Verifica que compile (`npm run build` / `tsc --noEmit`) y valida manualmente antes de pasar al siguiente.
+Copia y pega estos prompts de forma secuencial al trabajar con **Antigravity** para construir Yavix-Logix respetando toda la documentación de `docs/`.
 
 ---
 
-### Sub-Fase 1A: Proyecto Base, Prisma 7 y Seed Seguro
-> Lee `AGENTS.md`, `docs/ARCHITECTURE.md` y `docs/DATABASE.md`.
-> 1. Inicializa Next.js 16 (App Router, TypeScript `strict: true`, Tailwind CSS v4, Shadcn/UI) y Prisma ORM 7.
-> 2. Crea `.env.example`, `prisma/schema.prisma` (exactamente según `docs/DATABASE.md`) y `src/lib/prisma.ts`.
-> 3. Crea `prisma/seed.ts` con guarda estricta `NODE_ENV !== "production"` que cargue 2 bodegas (`BOD-UIO-01`, `BOD-GYE-01`), ubicaciones (`A-01-N1`, `A-01-N2`), 5 usuarios (uno por rol, asignando `bodegaId` al `OPERADOR`), 2 proveedores y 4 productos (2 serializados y 2 accesorios).
-> 4. Ejecuta la migración inicial y verifica que `npx prisma db seed` corra sin errores.
+## Prompt 0: Contexto Inicial (Ejecutar al iniciar cada sesión)
+Lee atentamente todos los archivos ubicados dentro de `docs/`: `AGENTS.md`, `SPEC.md`, `ARCHITECTURE.md`, `DATABASE.md`, `REPORTS.md`, `SECURITY_AND_PRIVACY.md`, `STYLE.md` y `PLAN.md`. Confirma que comprendes los 5 roles del sistema (`GERENTE`, `ADMIN`, `COMPRAS`, `OPERADOR`, `POSTVENTA`), el inventario híbrido (serializado y accesorios), el aislamiento de costos para operadores y postventa, los pedidos manuales y el flujo de RMA con retorno al proveedor antes de escribir código.
 
-### Sub-Fase 1B: Auth.js v5, Guard contra BD y Layout RBAC
-> Lee `AGENTS.md` y `docs/SECURITY_AND_PRIVACY.md`.
-> 1. Configura Auth.js v5 con Credentials Provider y bcrypt.
-> 2. Implementa `src/lib/auth-guard.ts` (`requireAuth(allowedRoles)`) que valide en PostgreSQL `activo === true`, `rol` actual y timeout de inactividad de 8 horas (`lastActivityAt`), además de exigir `bodegaId` para `OPERADOR`.
-> 3. Crea `/login`, `src/lib/audit.ts` (`logSistema`), `src/components/badges/` con los badges de los 5 enums de `docs/STYLE.md`, y el layout `(dashboard)` con navegación dinámica por rol.
+---
 
-### Sub-Fase 2A: Catálogo, Proveedores y Administración (`/compras`, `/admin`)
-> Lee `docs/SPEC.md` y `docs/SECURITY_AND_PRIVACY.md`.
-> 1. Construye CRUD de Bodegas/Ubicaciones y gestión de Usuarios/Roles en `/admin` (registrando cambios en `LogAuditoriaSistema`, con pestaña de auditoría para `ADMIN`/`GERENTE`).
-> 2. Construye CRUD de Proveedores y Catálogo Maestro (`Producto`) en `/compras`, restringiendo la vista de `GERENTE` a solo lectura y registrando cambios de `costoPromedio`/`precioVenta` en `LogAuditoriaSistema`.
+## Prompt 1: Fase 1 — Cimientos, Base de Datos y Autenticación
+Ejecuta la **Fase 1** de `docs/PLAN.md`. Inicializa el proyecto Next.js 15 con TypeScript estricto, Tailwind CSS y Shadcn/UI. Configura Prisma usando exactamente el esquema de `docs/DATABASE.md` en `prisma/schema.prisma`. Crea `prisma/seed.ts` con los 5 usuarios de prueba (uno por cada rol), 2 bodegas con ubicaciones, 2 proveedores, 4 productos serializados y 2 accesorios. Configura Auth.js v5 (`src/lib/auth.ts`), la matriz RBAC (`src/lib/permissions.ts`) según `docs/SECURITY_AND_PRIVACY.md` y el layout principal con sidebar filtrado por rol. Marca las tareas completadas en `docs/PLAN.md`.
 
-### Sub-Fase 2B: Órdenes de Compra (`/compras/ordenes`)
-> Lee `docs/SPEC.md` (sección 3.1) y `docs/DATABASE.md`.
-> 1. Implementa el flujo completo de `OrdenCompra`: crear en `BORRADOR`, aprobar (`APROBADA`), cerrar parcialmente (`CERRADA_PARCIAL`) o cancelar (`CANCELADA`), accesible para `COMPRAS` y `ADMIN` (`GERENTE` solo lectura).
-> 2. Genera códigos correlativos `OC-YYYY-NNNN` en transacción y agrega los badges de `EstadoOrdenCompra`.
+---
 
-### Sub-Fase 3A: Componentes de Escáner, Audio Unlock y Recepción Física (`/recepcion`)
-> Lee `docs/STYLE.md` (sección 4), `docs/SPEC.md` (sección 3.1) y `AGENTS.md`.
-> 1. Crea `src/lib/sound.ts` y los componentes `AudioUnlockButton` ("Iniciar turno"), `ScannerInput` (HID Zero-Mouse) y `CameraScanner` usando `@yudiel/react-qr-scanner`.
-> 2. Implementa `/recepcion` filtrando OC en estado `APROBADA` o `PARCIAL` únicamente para la `bodegaId` del `OPERADOR` (o todas para `ADMIN`).
-> 3. Al recibir serializados: valida unicidad `(productoId, numeroSerie)` y `imei1`/`imei2`, crea `UnidadFisica` en `DISPONIBLE` con `costoAdquisicion` y `fechaFinGarantiaProveedor`, y registra `HistorialMovimiento`.
-> 4. Al recibir accesorios: actualiza `StockAccesorio.cantidadDisponible`, recalcula `Producto.costoPromedio` ponderado y registra `MovimientoAccesorio`.
+## Prompt 2: Fase 2 — Catálogo Maestro, Proveedores e Inventario Híbrido
+Ejecuta la **Fase 2** de `docs/PLAN.md`. Construye los módulos `/catalogo` (SKUs y Proveedores), gestión de bodegas/ubicaciones e `/inventario` (stock por bodega y buscador global instantáneo por `numeroSerie` o `imei` que despliegue la línea de tiempo completa de `HistorialMovimiento`). Aplica `docs/STYLE.md` (fuentes `font-mono` para códigos y badges estandarizados) y garantiza mediante DTOs en servidor que `OPERADOR` y `POSTVENTA` nunca reciban costos. Marca las tareas completadas en `docs/PLAN.md`.
 
-### Sub-Fase 3B: Traslados entre Bodegas (`/traslados`) y Consulta de Inventario (`/inventario`)
-> Lee `docs/SPEC.md` (secciones 2.2 y 3.2) y `AGENTS.md`.
-> 1. Implementa `/traslados`: creación de `OrdenTraslado` (`PENDIENTE`), despacho desde bodega origen escaneando seriales (`DISPONIBLE` -> `EN_TRANSITO` con `updateMany` y `count === 1`) o descontando accesorios, y recepción en bodega destino (`EN_TRANSITO` -> `DISPONIBLE` en la nueva `bodegaId`/`ubicacionId`).
-> 2. Implementa `/inventario`: búsqueda rápida por `numeroSerie`, `imei1`, `imei2` o `sku`, timeline de `HistorialMovimiento`, filtrado de costos según rol (`sanitize-dto.ts`) y acción de `BAJA_MANUAL` exclusiva para `GERENTE`/`ADMIN` con registro en `LogAuditoriaSistema`.
+---
 
-### Sub-Fase 4A: Pedidos Manuales y Reserva Lógica (`/pedidos`)
-> Lee `docs/SPEC.md` (sección 3.3) y `AGENTS.md`.
-> 1. Construye `/pedidos` para `ADMIN`, `COMPRAS` y `GERENTE`.
-> 2. Al crear un pedido en `PENDIENTE_DESPACHO`, valida saldo vendible en `bodegaId`:
->    - Serializados: `COUNT(DISPONIBLE) - pendientesEnPedidosActivos >= cantidad`.
->    - Accesorios: mueve `cantidad` de `cantidadDisponible` a `cantidadReservada` atómicamente y registra `MovimientoAccesorio`.
-> 3. Si el pedido se cancela antes del despacho, libera las unidades `RESERVADO` a `DISPONIBLE` y revierte `cantidadReservada` en accesorios.
+## Prompt 3: Fase 3 — Abastecimiento (Compras) y Recepción por Escaneo
+Ejecuta la **Fase 3** de `docs/PLAN.md`. Implementa el componente reutilizable `<BarcodeScannerInput />` según `docs/ARCHITECTURE.md` y `docs/STYLE.md` (auto-focus, captura por `Enter`, feedback visual y sonoro). Crea el módulo `/compras` para que `COMPRAS` y `ADMIN` creen Órdenes de Compra, y `/recepcion` para que `OPERADOR` reciba seriales y accesorios escaneando códigos. Valida unicidad global de seriales, actualiza el estado de la OC (`PARCIAL` / `COMPLETADA`) y guarda cada movimiento en `HistorialMovimiento` dentro de `prisma.$transaction`. Marca las tareas completadas en `docs/PLAN.md`.
 
-### Sub-Fase 4B: Picking, Packing y Despacho (`/despachos`)
-> Lee `docs/SPEC.md` (sección 3.3), `docs/SECURITY_AND_PRIVACY.md` y `AGENTS.md`.
-> 1. Construye `/despachos` filtrado por `bodegaId` para `OPERADOR` (ocultando costos, precios y `clienteDocumento`).
-> 2. Al iniciar preparación: pasa pedido a `EN_PREPARACION` y guarda `fechaInicioPreparacion`.
-> 3. Al escanear cada serial: ejecuta `updateMany` en transacción verificando `estado: "DISPONIBLE"` y `bodegaId` (`count === 1`) para pasarlo a `RESERVADO` (`pedidoVentaId`).
-> 4. Al confirmar despacho con `transportista` y `guiaEnvio`: cambia seriales de `RESERVADO` a `DESPACHADO` calculando `fechaFinGarantiaCliente`, descuenta `cantidadReservada` en accesorios, y marca el pedido `DESPACHADO` con `fechaDespacho` y `despachadoPorId`.
+---
 
-### Sub-Fase 5: Postventa y Garantías RMA (`/postventa`)
-> Lee `docs/SPEC.md` (sección 3.4) y `docs/DATABASE.md`.
-> 1. Implementa búsqueda por `numeroSerie`, `imei1` o `imei2` mostrando `garantiaClienteVigente` y `garantiaProveedorVigente`.
-> 2. Implementa apertura de `CasoRMA` (`RECIBIDO_CLIENTE` -> `EN_DIAGNOSTICO`), rechazo con devolución física (`RECHAZADO` -> `DEVUELTO_CLIENTE` con `fechaEntregaCliente`) y retorno a proveedor (`ENVIADO_PROVEEDOR`, `fechaEnvioProveedor`, `guiaRetornoProv`).
-> 3. Implementa cierre `RESUELTO_REEMPLAZO` (baja automática `BAJA_RMA` del equipo original + entrega de reemplazo con garantía igual al mayor entre saldo restante o 90 días) y `RESUELTO_NOTA_CREDITO` (`BAJA_RMA` + `fechaCierre`).
+## Prompt 4: Fase 4 — Traslados, Pedidos Manuales y Despacho (Picking/Packing)
+Ejecuta la **Fase 4** de `docs/PLAN.md`. Implementa:
+1. `/traslados`: movimiento de equipos entre bodegas con escaneo de salida (`EN_TRANSITO`) y confirmación de entrada (`DISPONIBLE`).
+2. `/pedidos`: creación manual de pedidos de venta validando stock disponible en la bodega seleccionada.
+3. `/despachos`: pantalla de Picking & Packing con escaneo obligatorio de cada serial físico empacado, bloqueando el cierre si falta un equipo o si el serial no corresponde al SKU o bodega del pedido. Al despachar, cambia el estado a `DESPACHADO` y calcula automáticamente `fechaFinGarantia`. Marca las tareas completadas en `docs/PLAN.md`.
 
-### Sub-Fase 6: Centro de Reportes Gerenciales (`/reportes`)
-> Lee `docs/REPORTS.md` y `docs/SECURITY_AND_PRIVACY.md`.
-> 1. Crea `/reportes` (exclusivo `GERENTE`) con filtros y previsualización para R1, R2, R3, R4 y R5 respetando las fórmulas de valorización (`costoAdquisicion` real en serializados y `costoPromedio` en accesorios), SLA (`fechaInicioPreparacion`, `despachadoPorId`) y días de RMA (`fechaCierre`).
-> 2. Implementa `/api/reportes/[tipo]` con exportación real en `.xlsx` (`exceljs`) y `.pdf` (`@react-pdf/renderer`), registrando cada descarga en `LogAuditoriaSistema`.
+---
 
-### Sub-Fase 7: Endurecimiento de Seguridad, Concurrencia y LOPDP
-> Realiza una auditoría completa del código en `src/` y corrige cualquier brecha:
-> 1. **Concurrencia:** Verifica que todas las transiciones de `UnidadFisica` (picking, despacho, traslados, RMA, bajas) y reservas de `StockAccesorio` usen `prisma.$transaction` + `updateMany` con precondición verificando `count === 1`. Escribe pruebas de integración simulando dos peticiones paralelas sobre el mismo `numeroSerie` confirmando que una tiene éxito y la otra falla limpiamente.
-> 2. **Datos Personales (PII) y Costos para `OPERADOR` y `POSTVENTA`:** Inspecciona las respuestas HTML/RSC y Server Actions accesibles por `OPERADOR` y `POSTVENTA`. Verifica que jamás se expongan `costoPromedio`, `costoAdquisicion`, `costoUnitario` ni `clienteDocumento` al `OPERADOR`.
-> 3. **Alcance por Bodega y Sesiones:** Verifica que un `OPERADOR` no pueda operar sobre otra `bodegaId` manipulando IDs y que desactivar un usuario en BD corte su acceso inmediatamente.
-> 4. **LOPDP:** Implementa en `/admin` la acción de anonimización de PII (`clienteAnonimizado = true`) para pedidos con garantía expirada y plazo legal cumplido, registrando el evento en `LogAuditoriaSistema`.
-> 5. Ejecuta `npx tsc --noEmit` y `npm run build` confirmando cero errores.
+## Prompt 5: Fase 5 — Postventa y Garantías con Retorno a Proveedor (RMA)
+Ejecuta la **Fase 5** de `docs/PLAN.md`. Construye el módulo `/rma` para `POSTVENTA` y `ADMIN`. Al escanear el `numeroSerie` o `imei` de un cliente, muestra automáticamente los datos de venta, el proveedor original de esa unidad y si su garantía sigue vigente. Implementa el ciclo completo de `CasoRMA`: recepción (`EN_RMA_CLIENTE`), envío de retorno al proveedor (`EN_RMA_PROVEEDOR`) con guía de retorno, y resolución final por reemplazo físico (nuevo serial) o nota de crédito. Marca las tareas completadas en `docs/PLAN.md`.
+
+---
+
+## Prompt 6: Fase 6 — Centro de Reportes Gerenciales Bajo Demanda y Dashboard
+Ejecuta la **Fase 6** de `docs/PLAN.md`. Construye `/reportes` y `/api/reports/export` exclusivamente para el rol `GERENTE` siguiendo `docs/REPORTS.md`. Implementa los 5 reportes gerenciales con filtros dinámicos, vista previa en tabla y exportación real a **Excel (.xlsx)** con `exceljs` y **PDF** con `@react-pdf/renderer`. Completa el Dashboard principal (`/`) con KPIs adaptados a cada rol. Marca las tareas completadas en `docs/PLAN.md`.
+
+---
+
+## Prompt 7: Auditoría Final de Seguridad y Calidad
+Audita todo el código de Yavix-Logix contra `docs/AGENTS.md` y `docs/SECURITY_AND_PRIVACY.md`. Verifica que:
+1. No existan tipos `any` en TypeScript.
+2. Ningún endpoint o Server Action filtre costos a los roles `OPERADOR` o `POSTVENTA`.
+3. Ningún rol distinto de `GERENTE` pueda acceder a `/reportes` o `/api/reports/export`.
+4. No existan borrados físicos (`delete`) en tablas transaccionales.
+5. Todas las transiciones de estado de `UnidadFisica` usen `prisma.$transaction` y escriban en `HistorialMovimiento`.
+Corrige cualquier desviación detectada.

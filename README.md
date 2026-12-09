@@ -1,59 +1,36 @@
-# Yavix-Logix — Sistema de Logística, Trazabilidad Serializada y Garantías
+# Yavix-Logix 📦⚡
 
-Plataforma web para la gestión integral de inventario híbrido (equipos electrónicos con Número de Serie/IMEI y accesorios por cantidad), compras a proveedores, recepción por escáner, traslados entre bodegas, pedidos manuales, despacho (Picking & Packing), postventa con RMA a proveedor y reportes gerenciales bajo demanda.
+Sistema integral de gestión logística, control de inventario híbrido, trazabilidad unitaria (Serial/IMEI), despachos y garantías (RMA a proveedor) diseñado específicamente para tiendas y distribuidoras de equipos electrónicos.
 
-## Stack Tecnológico (Versiones Fijadas)
-- **Framework:** Next.js 16 (App Router, Server Actions, Route Handlers) + TypeScript 5 (`strict: true`)
-- **Base de Datos y ORM:** PostgreSQL 16 + Prisma ORM 7
-- **Autenticación:** Auth.js v5 con validación de estado/rol en servidor y control de inactividad
-- **UI y Escaneo:** Tailwind CSS v4 + Shadcn/UI + `@yudiel/react-qr-scanner` (fallback cámara) + lectores HID USB/Bluetooth
-- **Exportación de Reportes:** `exceljs` (`.xlsx`) y `@react-pdf/renderer` (`.pdf`)
+## 🎯 Características Principales
+- **Inventario Híbrido y Multi-Bodega:** Control exacto unidad por unidad mediante Número de Serie / IMEI para equipos electrónicos y control por cantidad para accesorios.
+- **Trazabilidad Inmutable:** Historial completo de cada equipo desde la orden de compra hasta su entrega al cliente o retorno al proveedor.
+- **Operación de Alta Velocidad (Zero-Mouse):** Pantallas optimizadas para lectores de código de barras USB/Bluetooth con feedback visual y sonoro inmediato.
+- **Gestión de Pedidos y Despachos:** Creación manual de pedidos de venta, reserva automática de stock y verificación obligatoria de seriales en empaque (Picking/Packing).
+- **Postventa y RMA a Proveedor:** Validación instantánea de garantía vigente y flujo de retorno hacia el proveedor original.
+- **Reportes Gerenciales Bajo Demanda:** Generación y exportación en tiempo real a **Excel (.xlsx)** y **PDF** para toma de decisiones ejecutivas.
 
-## Roles del Sistema
-1. **GERENTE:** Visión global, costos, aprobación de bajas manuales y acceso exclusivo al centro de reportes (`/reportes`).
-2. **ADMIN:** Administración de usuarios, roles, bodegas, auditoría del sistema y respaldo operativo.
-3. **COMPRAS:** Catálogo maestro (SKUs), proveedores, costos y gestión de Órdenes de Compra.
-4. **OPERADOR:** Recepción física, traslados, picking, packing y despachos dentro de su bodega asignada (sin visibilidad de costos).
-5. **POSTVENTA:** Recepción de equipos por garantía, diagnóstico, RMA a proveedor y entrega de reemplazos/devoluciones (sin visibilidad de costos).
+## 👥 Roles del Sistema (RBAC)
+1. **Gerente:** Reportes bajo demanda, valorización financiera, costos y KPIs.
+2. **Administrador:** Configuración global, usuarios, catálogo maestro, bodegas y auditoría.
+3. **Compras:** Proveedores, órdenes de compra y costos de adquisición.
+4. **Operador de Bodega:** Recepción, escaneo, ubicación, picking/packing y traslados.
+5. **Soporte Postventa:** Recepción de devoluciones, validación de garantías y RMA a proveedor.
 
-## Primeros Pasos (Entorno Local)
+## 🛠️ Stack Tecnológico
+- **Framework:** Next.js 15 (App Router) + TypeScript
+- **UI & Estilos:** Tailwind CSS + Shadcn/UI
+- **Base de Datos:** PostgreSQL + Prisma ORM
+- **Autenticación:** Auth.js (NextAuth v5)
+- **Exportación:** ExcelJS + `@react-pdf/renderer`
 
-1. **Instalar dependencias:**
-   ```bash
-   npm install
-   ```
-
-2. **Configurar variables de entorno:**
-   Copia el archivo de ejemplo y completa las credenciales locales:
-   ```bash
-   cp .env.example .env
-   ```
-   Variables requeridas en `.env`:
-   ```env
-   DATABASE_URL="postgresql://usuario:password@localhost:5432/yavix_logix?schema=public"
-   AUTH_SECRET="genera-un-secreto-aleatorio-de-32-caracteres"
-   NODE_ENV="development"
-   ```
-
-3. **Ejecutar migraciones y cargar datos de prueba:**
-   ```bash
-   npx prisma migrate dev
-   npx prisma db seed
-   ```
-   *Nota de seguridad: El script `prisma/seed.ts` verifica `NODE_ENV !== 'production'` y aborta automáticamente si se intenta ejecutar en producción.*
-
-4. **Iniciar servidor de desarrollo:**
-   ```bash
-   npm run dev
-   ```
-
-## Documentación del Proyecto
-- [`AGENTS.md`](./AGENTS.md) — Reglas obligatorias de arquitectura, concurrencia y seguridad para agentes de IA.
-- [`docs/SPEC.md`](./docs/SPEC.md) — Especificación funcional, reglas de negocio y flujos operativos.
-- [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) — Arquitectura técnica, estructura de carpetas y patrones.
-- [`docs/DATABASE.md`](./docs/DATABASE.md) — Modelo relacional y esquema `prisma/schema.prisma`.
-- [`docs/REPORTS.md`](./docs/REPORTS.md) — Especificación de los 5 reportes gerenciales bajo demanda.
-- [`docs/SECURITY_AND_PRIVACY.md`](./docs/SECURITY_AND_PRIVACY.md) — Matriz RBAC, auditoría y cumplimiento LOPDP.
-- [`docs/STYLE.md`](./docs/STYLE.md) — Sistema de diseño, tipografía monoespaciada, badges y UX Zero-Mouse.
-- [`docs/PROMPTS.md`](./docs/PROMPTS.md) — Prompts atómicos por sub-fase para Antigravity.
-- [`docs/PLAN.md`](./docs/PLAN.md) — Plan de implementación con checklist por fases.
+## 📚 Documentación del Proyecto
+Toda la arquitectura y reglas de negocio están definidas en `/docs`:
+- [`docs/SPEC.md`](docs/SPEC.md) — Especificación funcional y reglas de negocio.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Arquitectura técnica y estructura del código.
+- [`docs/DATABASE.md`](docs/DATABASE.md) — Modelo entidad-relación y esquema Prisma.
+- [`docs/REPORTS.md`](docs/REPORTS.md) — Definición de reportes gerenciales bajo demanda.
+- [`docs/SECURITY_AND_PRIVACY.md`](docs/SECURITY_AND_PRIVACY.md) — Matriz de permisos, auditoría y protección de datos.
+- [`docs/STYLE.md`](docs/STYLE.md) — Guía de diseño UI/UX y estándares de componentes.
+- [`docs/PROMPTS.md`](docs/PROMPTS.md) — Prompts maestros para desarrollo asistido con Antigravity.
+- [`docs/PLAN.md`](docs/PLAN.md) — Plan de implementación por fases.
