@@ -1,8 +1,8 @@
 # Plan de Implementación por Fases (PLAN) — Yavix-Logix
 
 ## Fase 1: Fundaciones, Base de Datos y Autenticación
-- [ ] **1A:** Inicializar Next.js 16 + TypeScript estricto + Tailwind v4 + Shadcn/UI + Prisma 7.
-- [ ] **1A:** Aplicar `prisma/schema.prisma`, configurar `.env.example` y crear `prisma/seed.ts` bloqueado en producción.
+- [x] **1A:** Inicializar Next.js 16 + TypeScript estricto + Tailwind v4 + Shadcn/UI + Prisma 7.
+- [x] **1A:** Aplicar `prisma/schema.prisma`, configurar `.env.example` y crear `prisma/seed.ts` bloqueado en producción.
 - [ ] **1B:** Implementar Auth.js v5 + `requireAuth` con validación en BD (`activo`, `rol`, `lastActivityAt` 8 h y `bodegaId` para `OPERADOR`).
 - [ ] **1B:** Construir layout dinámico por rol, helpers de `LogAuditoriaSistema` y componentes de badges de los 5 enums.
 
