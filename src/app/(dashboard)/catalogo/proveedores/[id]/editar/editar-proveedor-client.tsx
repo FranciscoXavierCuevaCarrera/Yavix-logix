@@ -61,6 +61,7 @@ export function EditarProveedorClient({ id }: EditarProveedorClientProps) {
     setGuardando(true);
 
     try {
+      // TODO: Revalidar sesión y permiso "proveedores_gestionar" en el servidor al conectar el servicio real.
       await actualizarProveedor(id, data);
       router.push("/catalogo/proveedores");
       router.refresh();
