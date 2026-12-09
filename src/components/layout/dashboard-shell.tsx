@@ -10,6 +10,7 @@ import {
   Menu,
   PackageCheck,
   ScanBarcode,
+  ScrollText,
   Settings,
   ShieldAlert,
   ShoppingCart,
@@ -37,6 +38,7 @@ const ICON_MAP: Record<NavIconKey, typeof LayoutDashboard> = {
   postventa: ShieldAlert,
   reportes: BarChart3,
   admin: Settings,
+  auditoria: ScrollText,
 };
 
 interface DashboardShellProps {

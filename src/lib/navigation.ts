@@ -10,7 +10,8 @@ export type NavIconKey =
   | "despachos"
   | "postventa"
   | "reportes"
-  | "admin";
+  | "admin"
+  | "auditoria";
 
 export interface NavItemConfig {
   href: string;
@@ -90,6 +91,13 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
     description: "Usuarios, bodegas, auditoría y LOPDP",
     icon: "admin",
     roles: [Rol.ADMIN],
+  },
+  {
+    href: "/admin/auditoria",
+    label: "Auditoría",
+    description: "Visor de registros de LogAuditoriaSistema",
+    icon: "auditoria",
+    roles: [Rol.GERENTE],
   },
 ];
 

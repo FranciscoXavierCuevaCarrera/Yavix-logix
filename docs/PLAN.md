@@ -7,8 +7,8 @@
 - [x] **1B:** Construir layout dinámico por rol, helpers de `LogAuditoriaSistema` y componentes de badges de los 5 enums.
 
 ## Fase 2: Administración, Catálogo y Compras
-- [ ] **2A:** Gestión de bodegas, ubicaciones (`A-01-N2`), usuarios y visor de `LogAuditoriaSistema` en `/admin`.
-- [ ] **2A:** CRUD de proveedores y productos en `/compras` (solo lectura para `GERENTE`).
+- [x] **2A:** Gestión de bodegas, ubicaciones (`A-01-N2`), usuarios y visor de `LogAuditoriaSistema` en `/admin`.
+- [x] **2A:** CRUD de proveedores y productos en `/compras` (solo lectura para `GERENTE`).
 - [ ] **2B:** Ciclo completo de `OrdenCompra` (`BORRADOR` -> `APROBADA` -> `PARCIAL` -> `COMPLETADA` / `CERRADA_PARCIAL` / `CANCELADA`).
 
 ## Fase 3: Recepción Física, Traslados e Inventario
