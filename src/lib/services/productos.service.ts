@@ -1,5 +1,9 @@
-import type { Producto, ProductoSinCostos } from "@/types/producto";
-
+import type {
+  Producto,
+  ProductoInput,
+  ProductoSinCostos,
+} from "@/types/producto";
+// MOCK: datos de prueba para el servicio de productos.
 const productosMock: Producto[] = [
   {
     id: "prod-001",
@@ -100,4 +104,67 @@ export async function obtenerProductosSinCostos(): Promise<
     precioVenta: producto.precioVenta,
     activo: producto.activo,
   }));
+}
+
+export async function obtenerProductoPorId(
+  id: string
+): Promise<Producto | null> {
+  const encontrado = productosMock.find((producto) => producto.id === id);
+
+  return encontrado ? { ...encontrado } : null;
+}
+
+let siguienteConsecutivo = 7;
+
+export async function crearProducto(
+  datos: ProductoInput
+): Promise<Producto> {
+  const skuExistente = productosMock.some(
+    (producto) => producto.sku === datos.sku
+  );
+
+  if (skuExistente) {
+    throw new Error("Ya existe un producto con ese SKU");
+  }
+
+  const nuevoProducto: Producto = {
+  id: `prod-${String(siguienteConsecutivo).padStart(3, "0")}`,
+  ...datos,
+  costoPromedio: 0,
+};
+
+  siguienteConsecutivo += 1;
+  productosMock.push(nuevoProducto);
+
+  return { ...nuevoProducto };
+}
+
+export async function actualizarProducto(
+  id: string,
+  datos: ProductoInput
+): Promise<Producto> {
+  const indice = productosMock.findIndex(
+    (producto) => producto.id === id
+  );
+
+  if (indice === -1) {
+    throw new Error("Producto no encontrado");
+  }
+
+  const skuExistente = productosMock.some(
+    (producto) => producto.sku === datos.sku && producto.id !== id
+  );
+
+  if (skuExistente) {
+    throw new Error("Ya existe otro producto con ese SKU");
+  }
+
+  const actualizado: Producto = {
+    ...productosMock[indice],
+    ...datos,
+  };
+
+  productosMock[indice] = actualizado;
+
+  return { ...actualizado };
 }
