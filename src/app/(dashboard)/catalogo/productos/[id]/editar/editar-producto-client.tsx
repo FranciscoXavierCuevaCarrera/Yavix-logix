@@ -1,9 +1,13 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
 
-import { obtenerProductosSinCostos } from "@/lib/services/productos.service";
+import {
+  obtenerProductoPorId,
+  actualizarProducto,
+} from "@/lib/services/productos.service";
 import type { ProductoSinCostos } from "@/types/producto";
 
 import { ProductoForm } from "../../producto-form";
@@ -16,28 +20,30 @@ interface EditarProductoClientProps {
 export function EditarProductoClient({ id }: EditarProductoClientProps) {
   const [producto, setProducto] = useState<ProductoSinCostos | null>(null);
   const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [errorCarga, setErrorCarga] = useState<string | null>(null);
+  const [errorGuardado, setErrorGuardado] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const [mensajeExito, setMensajeExito] = useState("");
 
   useEffect(() => {
     let cancelado = false;
 
     async function cargarProducto() {
       try {
-        // TODO: Reemplazar por obtenerProductoPorId(id) cuando el servicio de productos esté disponible.
-        const productos = await obtenerProductosSinCostos();
-        const datos = productos.find((item) => item.id === id) ?? null;
+        const datos = await obtenerProductoPorId(id);
 
         if (!cancelado) {
           if (datos) {
-            setProducto(datos);
+            const { costoPromedio, ...productoSinCostos } = datos;
+            void costoPromedio;
+            setProducto(productoSinCostos);
           } else {
-            setError("No se encontró el producto solicitado.");
+            setErrorCarga("No se encontró el producto solicitado.");
           }
         }
       } catch {
         if (!cancelado) {
-          setError("No se pudo cargar el producto.");
+          setErrorCarga("No se pudo cargar el producto.");
         }
       } finally {
         if (!cancelado) {
@@ -55,12 +61,21 @@ export function EditarProductoClient({ id }: EditarProductoClientProps) {
 
   const handleUpdate = async (data: ProductoInput) => {
     setGuardando(true);
+    setMensajeExito("");
+    setErrorGuardado(null);
 
     try {
-      // TODO: Validar sesión y permiso "productos_editar" en el servidor (SECURITY_AND_PRIVACY.md), conectar actualizarProducto(id, data) de Leandro y redirigir a "/catalogo/productos" con router.push + router.refresh().
-      void data;
-      throw new Error(
-        "El servicio para actualizar productos (actualizarProducto) aún no está implementado."
+      const actualizado = await actualizarProducto(id, data);
+      const { costoPromedio, ...productoSinCostos } = actualizado;
+      void costoPromedio;
+
+      setProducto(productoSinCostos);
+      setMensajeExito("Producto actualizado correctamente.");
+    } catch (error) {
+      setErrorGuardado(
+        error instanceof Error
+          ? error.message
+          : "No se pudo actualizar el producto."
       );
     } finally {
       setGuardando(false);
@@ -75,7 +90,7 @@ export function EditarProductoClient({ id }: EditarProductoClientProps) {
     );
   }
 
-  if (error || !producto) {
+  if (errorCarga || !producto) {
     return (
       <main className="min-h-screen bg-slate-50 p-6">
         <div className="mx-auto max-w-xl space-y-4 rounded-lg border border-slate-200 bg-white p-6">
@@ -83,7 +98,7 @@ export function EditarProductoClient({ id }: EditarProductoClientProps) {
             Producto no encontrado
           </h1>
           <p className="text-sm text-slate-600">
-            {error ?? "No se encontró el producto solicitado."}
+            {errorCarga ?? "No se encontró el producto solicitado."}
           </p>
           <Link
             href="/catalogo/productos"
@@ -122,6 +137,24 @@ export function EditarProductoClient({ id }: EditarProductoClientProps) {
             Volver a productos
           </Link>
         </div>
+
+        {mensajeExito ? (
+          <div
+            role="status"
+            className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-700"
+          >
+            {mensajeExito}
+          </div>
+        ) : null}
+
+        {errorGuardado ? (
+          <div
+            role="alert"
+            className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"
+          >
+            {errorGuardado}
+          </div>
+        ) : null}
 
         <ProductoForm
           initialData={producto}

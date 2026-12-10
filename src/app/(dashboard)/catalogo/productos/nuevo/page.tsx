@@ -1,17 +1,20 @@
+
 "use client";
 
 import { useState } from "react";
 import Link from "next/link";
 
 import { puedeHacer, type Rol } from "@/lib/permissions";
+import { crearProducto } from "@/lib/services/productos.service";
 
 import { ProductoForm } from "../producto-form";
 import type { ProductoInput } from "../producto-schema";
 
 export default function NuevoProductoPage() {
   const [guardando, setGuardando] = useState(false);
+  const [mensajeExito, setMensajeExito] = useState("");
 
-  // TODO: Reemplazar el rol mock por el rol de la sesión real y validar permiso en el servidor (Tarea 3, login).
+  // TODO: Reemplazar el rol mock por el rol de la sesión real.
   const rol: Rol = "COMPRAS";
   const puedeEditarProductos = puedeHacer(rol, "productos_editar");
 
@@ -21,13 +24,11 @@ export default function NuevoProductoPage() {
     }
 
     setGuardando(true);
+    setMensajeExito("");
 
     try {
-      // TODO: Revalidar sesión y permiso "productos_editar" en el servidor, conectar crearProducto(data) y redirigir a "/catalogo/productos" con router.push + router.refresh().
-      void data;
-      throw new Error(
-        "El servicio para registrar productos (crearProducto) aún no está implementado."
-      );
+      await crearProducto(data);
+      setMensajeExito("Producto registrado correctamente.");
     } finally {
       setGuardando(false);
     }
@@ -74,6 +75,15 @@ export default function NuevoProductoPage() {
             Volver a productos
           </Link>
         </div>
+
+        {mensajeExito ? (
+          <div
+            role="status"
+            className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-700"
+          >
+            {mensajeExito}
+          </div>
+        ) : null}
 
         <ProductoForm
           onSubmit={handleCreate}
