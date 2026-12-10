@@ -1,5 +1,7 @@
 import type { Proveedor, ProveedorInput } from "@/types/proveedor";
 
+// MOCK: datos de prueba para el servicio de proveedores.
+// Cuando el backend esté listo, se reemplazan por llamadas a su API.
 const proveedoresMock: Proveedor[] = [
   {
     id: "prov-001",
@@ -92,6 +94,13 @@ export async function actualizarProveedor(
   const indice = proveedoresMock.findIndex((proveedor) => proveedor.id === id);
   if (indice === -1) {
     throw new Error("Proveedor no encontrado");
+  }
+
+  const rucExistente = proveedoresMock.some(
+    (proveedor) => proveedor.ruc === datos.ruc && proveedor.id !== id
+  );
+  if (rucExistente) {
+    throw new Error("Ya existe otro proveedor con ese RUC");
   }
 
   const actual = proveedoresMock[indice];

@@ -1,3 +1,4 @@
+
 export type Producto = {
   id: string;
   sku: string;
