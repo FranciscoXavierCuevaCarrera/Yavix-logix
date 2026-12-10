@@ -1,6 +1,7 @@
 import Link from "next/link";
 
-import { puedeHacer, type Rol } from "@/lib/permissions";
+import { puedeHacer } from "@/lib/permissions";
+import { obtenerRolActual } from "@/lib/session";
 
 import { EditarProductoClient } from "./editar-producto-client";
 
@@ -11,9 +12,9 @@ interface EditarProductoPageProps {
 export default async function EditarProductoPage({
   params,
 }: EditarProductoPageProps) {
-  // TODO: Obtener el rol real desde la sesión validada en BD y verificar permiso en el servidor (Tarea 3, login / SECURITY_AND_PRIVACY.md).
-  const rol: Rol = "COMPRAS";
-  const puedeEditarProductos = puedeHacer(rol, "productos_editar");
+  const rol = await obtenerRolActual();
+  const puedeEditarProductos =
+    rol !== null && puedeHacer(rol, "productos_editar");
 
   if (!puedeEditarProductos) {
     return (
@@ -26,7 +27,7 @@ export default async function EditarProductoPage({
             No tienes permisos para editar productos.
           </p>
           <Link
-            href="/catalogo/productos"
+            href="/catalogo"
             className="inline-block text-sm font-medium text-indigo-600 hover:underline"
           >
             Volver a productos

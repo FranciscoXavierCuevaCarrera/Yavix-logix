@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
@@ -101,7 +100,7 @@ export function EditarProductoClient({ id }: EditarProductoClientProps) {
             {errorCarga ?? "No se encontró el producto solicitado."}
           </p>
           <Link
-            href="/catalogo/productos"
+            href="/catalogo"
             className="text-sm font-medium text-indigo-600 hover:underline"
           >
             Volver a productos
@@ -131,7 +130,7 @@ export function EditarProductoClient({ id }: EditarProductoClientProps) {
           </div>
 
           <Link
-            href="/catalogo/productos"
+            href="/catalogo"
             className="text-sm font-medium text-indigo-600 hover:text-indigo-700 hover:underline"
           >
             Volver a productos

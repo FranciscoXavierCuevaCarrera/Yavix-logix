@@ -1,21 +1,21 @@
-
 "use client";
 
 import { useState } from "react";
 import Link from "next/link";
 
-import { puedeHacer, type Rol } from "@/lib/permissions";
+import { puedeHacer } from "@/lib/permissions";
+import { useRol } from "@/lib/rol-context";
 import { crearProducto } from "@/lib/services/productos.service";
 
 import { ProductoForm } from "../producto-form";
 import type { ProductoInput } from "../producto-schema";
 
 export default function NuevoProductoPage() {
+  const rol = useRol();
   const [guardando, setGuardando] = useState(false);
   const [mensajeExito, setMensajeExito] = useState("");
+  const [errorGuardado, setErrorGuardado] = useState<string | null>(null);
 
-  // TODO: Reemplazar el rol mock por el rol de la sesión real.
-  const rol: Rol = "COMPRAS";
   const puedeEditarProductos = puedeHacer(rol, "productos_editar");
 
   const handleCreate = async (data: ProductoInput) => {
@@ -25,10 +25,17 @@ export default function NuevoProductoPage() {
 
     setGuardando(true);
     setMensajeExito("");
+    setErrorGuardado(null);
 
     try {
       await crearProducto(data);
       setMensajeExito("Producto registrado correctamente.");
+    } catch (error) {
+      setErrorGuardado(
+        error instanceof Error
+          ? error.message
+          : "No se pudo registrar el producto."
+      );
     } finally {
       setGuardando(false);
     }
@@ -45,7 +52,7 @@ export default function NuevoProductoPage() {
             No tienes permisos para registrar nuevos productos.
           </p>
           <Link
-            href="/catalogo/productos"
+            href="/catalogo"
             className="inline-block text-sm font-medium text-indigo-600 hover:underline"
           >
             Volver a productos
@@ -69,7 +76,7 @@ export default function NuevoProductoPage() {
           </div>
 
           <Link
-            href="/catalogo/productos"
+            href="/catalogo"
             className="text-sm font-medium text-indigo-600 hover:text-indigo-700 hover:underline"
           >
             Volver a productos
@@ -85,10 +92,16 @@ export default function NuevoProductoPage() {
           </div>
         ) : null}
 
-        <ProductoForm
-          onSubmit={handleCreate}
-          isLoading={guardando}
-        />
+        {errorGuardado ? (
+          <div
+            role="alert"
+            className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"
+          >
+            {errorGuardado}
+          </div>
+        ) : null}
+
+        <ProductoForm onSubmit={handleCreate} isLoading={guardando} />
       </div>
     </main>
   );
