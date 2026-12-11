@@ -21,6 +21,7 @@ import {
 import { EstadoChip } from "@/components/shared/estado_chip";
 
 export default function ComprasPage() {
+  // TODO: Aplicar puedeVerModulo(rol, "compras") cuando se integre el middleware del PR #20.
   const rol = useRol();
   const mostrarCostos = puedeVerCostos(rol);
 
@@ -115,7 +116,7 @@ export default function ComprasPage() {
   }
 
   return (
-    <main className="space-y-6 p-6">
+    <div className="space-y-6">
       <div>
         <p className="text-sm text-slate-500">
           Módulos / Compras
@@ -177,6 +178,6 @@ export default function ComprasPage() {
           placeholderBusqueda="Buscar por código, proveedor o bodega..."
         />
       )}
-    </main>
+    </div>
   );
 }
