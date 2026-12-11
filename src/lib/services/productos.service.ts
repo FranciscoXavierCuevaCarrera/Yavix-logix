@@ -3,7 +3,16 @@ import type {
   ProductoInput,
   ProductoSinCostos,
 } from "@/types/producto";
+
+// Datos que recibe el servicio al crear o editar. El costo promedio y el estado
+// son opcionales: el costo lo calcularán las compras en el backend.
+type DatosProducto = Omit<ProductoInput, "costoPromedio" | "activo"> & {
+  costoPromedio?: number;
+  activo?: boolean;
+};
+
 // MOCK: datos de prueba para el servicio de productos.
+// Cuando el backend esté listo, se reemplazan por llamadas a su API.
 const productosMock: Producto[] = [
   {
     id: "prod-001",
@@ -85,6 +94,8 @@ const productosMock: Producto[] = [
   },
 ];
 
+let siguienteConsecutivo = 7;
+
 export async function obtenerProductos(): Promise<Producto[]> {
   return productosMock.map((producto) => ({ ...producto }));
 }
@@ -114,11 +125,7 @@ export async function obtenerProductoPorId(
   return encontrado ? { ...encontrado } : null;
 }
 
-let siguienteConsecutivo = 7;
-
-export async function crearProducto(
-  datos: ProductoInput
-): Promise<Producto> {
+export async function crearProducto(datos: DatosProducto): Promise<Producto> {
   const skuExistente = productosMock.some(
     (producto) => producto.sku === datos.sku
   );
@@ -127,11 +134,16 @@ export async function crearProducto(
     throw new Error("Ya existe un producto con ese SKU");
   }
 
+  const { costoPromedio, activo, ...resto } = datos;
+
   const nuevoProducto: Producto = {
-  id: `prod-${String(siguienteConsecutivo).padStart(3, "0")}`,
-  ...datos,
-  costoPromedio: 0,
-};
+    id: `prod-${String(siguienteConsecutivo).padStart(3, "0")}`,
+    ...resto,
+    // MOCK: si no llega costo, queda en 0 hasta que las compras lo calculen.
+    costoPromedio: costoPromedio ?? 0,
+    // Si el formulario no manda estado, el producto nuevo queda activo.
+    activo: activo ?? true,
+  };
 
   siguienteConsecutivo += 1;
   productosMock.push(nuevoProducto);
@@ -141,11 +153,9 @@ export async function crearProducto(
 
 export async function actualizarProducto(
   id: string,
-  datos: ProductoInput
+  datos: DatosProducto
 ): Promise<Producto> {
-  const indice = productosMock.findIndex(
-    (producto) => producto.id === id
-  );
+  const indice = productosMock.findIndex((producto) => producto.id === id);
 
   if (indice === -1) {
     throw new Error("Producto no encontrado");
@@ -159,9 +169,15 @@ export async function actualizarProducto(
     throw new Error("Ya existe otro producto con ese SKU");
   }
 
+  const { costoPromedio, activo, ...resto } = datos;
+  const actual = productosMock[indice];
+
   const actualizado: Producto = {
-    ...productosMock[indice],
-    ...datos,
+    ...actual,
+    ...resto,
+    // Si no llegan costo o estado, se conservan los que ya tenía el producto.
+    costoPromedio: costoPromedio ?? actual.costoPromedio,
+    activo: activo ?? actual.activo,
   };
 
   productosMock[indice] = actualizado;

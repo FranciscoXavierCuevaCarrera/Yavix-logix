@@ -1,9 +1,10 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
 
+import { puedeHacer } from "@/lib/permissions";
+import { useRol } from "@/lib/rol-context";
 import { obtenerProveedores } from "@/lib/services/proveedores.service";
 import type { Proveedor } from "@/types/proveedor";
 
@@ -13,6 +14,9 @@ import {
 } from "@/components/shared/data_table";
 
 export default function ProveedoresPage() {
+  const rol = useRol();
+  const puedeGestionarProveedores = puedeHacer(rol, "proveedores_gestionar");
+
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -62,12 +66,14 @@ export default function ProveedoresPage() {
       render: (proveedor) => (
         <div className="space-y-1">
           <p>{proveedor.razonSocial}</p>
-          <Link
-            href={`/catalogo/proveedores/${proveedor.id}/editar`}
-            className="text-xs font-medium text-indigo-600 hover:text-indigo-800 hover:underline"
-          >
-            Editar proveedor
-          </Link>
+          {puedeGestionarProveedores ? (
+            <Link
+              href={`/catalogo/proveedores/${proveedor.id}/editar`}
+              className="text-xs font-medium text-indigo-600 hover:text-indigo-800 hover:underline"
+            >
+              Editar proveedor
+            </Link>
+          ) : null}
         </div>
       ),
     },
@@ -118,12 +124,14 @@ export default function ProveedoresPage() {
           </p>
         </div>
 
-        <Link
-          href="/catalogo/proveedores/nuevo"
-          className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
-        >
-          Nuevo proveedor
-        </Link>
+        {puedeGestionarProveedores ? (
+          <Link
+            href="/catalogo/proveedores/nuevo"
+            className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
+          >
+            Nuevo proveedor
+          </Link>
+        ) : null}
       </div>
 
       {cargando ? (
@@ -146,7 +154,9 @@ export default function ProveedoresPage() {
             No hay proveedores registrados.
           </p>
           <p className="mt-1 text-sm text-slate-500">
-            Puedes comenzar registrando un nuevo proveedor.
+            {puedeGestionarProveedores
+              ? "Puedes comenzar registrando un nuevo proveedor."
+              : "No hay información disponible para mostrar."}
           </p>
         </div>
       ) : (

@@ -1,0 +1,43 @@
+import Link from "next/link";
+
+import { puedeHacer } from "@/lib/permissions";
+import { obtenerRolActual } from "@/lib/session";
+
+import { EditarProductoClient } from "./editar-producto-client";
+
+interface EditarProductoPageProps {
+  params: Promise<{ id: string }>;
+}
+
+export default async function EditarProductoPage({
+  params,
+}: EditarProductoPageProps) {
+  const rol = await obtenerRolActual();
+  const puedeEditarProductos =
+    rol !== null && puedeHacer(rol, "productos_editar");
+
+  if (!puedeEditarProductos) {
+    return (
+      <main className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-xl space-y-4 rounded-lg border border-slate-200 bg-white p-6">
+          <h1 className="text-lg font-semibold text-slate-900">
+            Acceso restringido
+          </h1>
+          <p className="text-sm text-slate-600">
+            No tienes permisos para editar productos.
+          </p>
+          <Link
+            href="/catalogo"
+            className="inline-block text-sm font-medium text-indigo-600 hover:underline"
+          >
+            Volver a productos
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
+  const { id } = await params;
+
+  return <EditarProductoClient id={id} />;
+}
