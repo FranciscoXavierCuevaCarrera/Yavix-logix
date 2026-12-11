@@ -1,22 +1,21 @@
-
 "use client";
 
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
+import { puedeHacer } from "@/lib/permissions";
+import { useRol } from "@/lib/rol-context";
 import { crearProveedor } from "@/lib/services/proveedores.service";
-import { puedeHacer, type Rol } from "@/lib/permissions";
 
 import { ProveedorForm } from "../proveedor-form";
 import type { ProveedorInput } from "../proveedor-schema";
 
 export default function NuevoProveedorPage() {
   const router = useRouter();
+  const rol = useRol();
   const [guardando, setGuardando] = useState(false);
 
-  // TODO: Reemplazar el rol mock por el rol de la sesión real y validar permiso en el servidor (Tarea 3, login).
-  const rol: Rol = "COMPRAS";
   const puedeGestionarProveedores = puedeHacer(rol, "proveedores_gestionar");
 
   const handleCreate = async (data: ProveedorInput) => {

@@ -1,11 +1,11 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
 
+import { puedeHacer } from "@/lib/permissions";
+import { useRol } from "@/lib/rol-context";
 import { obtenerProveedores } from "@/lib/services/proveedores.service";
-import { puedeHacer, type Rol } from "@/lib/permissions";
 import type { Proveedor } from "@/types/proveedor";
 
 import {
@@ -14,14 +14,13 @@ import {
 } from "@/components/shared/data_table";
 
 export default function ProveedoresPage() {
+  const rol = useRol();
+  const puedeGestionarProveedores = puedeHacer(rol, "proveedores_gestionar");
+
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [intento, setIntento] = useState(0);
-
-  // TODO: Reemplazar el rol mock por el rol de la sesión real (Tarea 3, login).
-  const rol: Rol = "COMPRAS";
-  const puedeGestionarProveedores = puedeHacer(rol, "proveedores_gestionar");
 
   useEffect(() => {
     let cancelado = false;

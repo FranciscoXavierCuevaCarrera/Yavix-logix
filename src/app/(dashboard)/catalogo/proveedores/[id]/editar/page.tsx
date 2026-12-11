@@ -1,7 +1,7 @@
-
 import Link from "next/link";
 
-import { puedeHacer, type Rol } from "@/lib/permissions";
+import { puedeHacer } from "@/lib/permissions";
+import { obtenerRolActual } from "@/lib/session";
 
 import { EditarProveedorClient } from "./editar-proveedor-client";
 
@@ -12,9 +12,9 @@ interface EditarProveedorPageProps {
 export default async function EditarProveedorPage({
   params,
 }: EditarProveedorPageProps) {
-  // TODO: Obtener el rol real desde la sesión validada en BD y verificar permiso en el servidor (Tarea 3, login / SECURITY_AND_PRIVACY.md).
-  const rol: Rol = "COMPRAS";
-  const puedeGestionarProveedores = puedeHacer(rol, "proveedores_gestionar");
+  const rol = await obtenerRolActual();
+  const puedeGestionarProveedores =
+    rol !== null && puedeHacer(rol, "proveedores_gestionar");
 
   if (!puedeGestionarProveedores) {
     return (
