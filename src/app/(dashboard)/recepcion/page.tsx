@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { BarcodeScannerInput } from "@/components/scanner/barcode-scanner-input";
 import { obtenerUnidadPorSerie } from "@/lib/services/inventario.service";
 
@@ -16,6 +16,9 @@ export default function RecepcionPage() {
   const [mensaje, setMensaje] = useState("");
   const [tipoMensaje, setTipoMensaje] = useState<"success" | "error" | null>(null);
   const [destello, setDestello] = useState(false);
+
+  // Evita procesar dos veces el mismo código mientras se consulta.
+  const codigosEnProceso = useRef<Set<string>>(new Set());
 
   function reproducirSonido(frecuencia: number) {
     const AudioContextClass =
@@ -45,42 +48,51 @@ export default function RecepcionPage() {
 
     if (!codigoLimpio) return;
 
-    // Evita duplicados dentro de la sesión actual.
-    const duplicadoSesion = lecturas.some(
-      (lectura) => lectura.codigo === codigoLimpio
-    );
+    if (codigosEnProceso.current.has(codigoLimpio)) return;
 
-    if (duplicadoSesion) {
-      setTipoMensaje("error");
-      setMensaje(`La serie ${codigoLimpio} ya fue escaneada.`);
-      reproducirSonido(220);
-      return;
-    }
+    codigosEnProceso.current.add(codigoLimpio);
 
-    // Consulta si la serie o el IMEI ya existe en el inventario.
-    const unidadExistente = await obtenerUnidadPorSerie(codigoLimpio);
-
-    if (unidadExistente) {
-      setTipoMensaje("error");
-      setMensaje(
-        `La serie ${codigoLimpio} ya existe en el inventario.`
+    try {
+      const duplicadoSesion = lecturas.some(
+        (lectura) => lectura.codigo === codigoLimpio
       );
+
+      if (duplicadoSesion) {
+        setTipoMensaje("error");
+        setMensaje(`La serie ${codigoLimpio} ya fue escaneada.`);
+        reproducirSonido(220);
+        return;
+      }
+
+      // Comprueba si la serie o el IMEI ya existe en el inventario.
+      const unidadExistente = await obtenerUnidadPorSerie(codigoLimpio);
+
+      if (unidadExistente) {
+        setTipoMensaje("error");
+        setMensaje(`La serie ${codigoLimpio} ya existe en el inventario.`);
+        reproducirSonido(220);
+        return;
+      }
+
+      const nuevaLectura: Lectura = {
+        id: crypto.randomUUID(),
+        codigo: codigoLimpio,
+        fecha: new Date().toLocaleTimeString("es-EC"),
+      };
+
+      setLecturas((actuales) => [nuevaLectura, ...actuales]);
+      setTipoMensaje("success");
+      setMensaje(`Serie ${codigoLimpio} registrada correctamente.`);
+      setDestello(true);
+      window.setTimeout(() => setDestello(false), 400);
+      reproducirSonido(880);
+    } catch {
+      setTipoMensaje("error");
+      setMensaje(`No se pudo verificar la serie ${codigoLimpio}. Intente nuevamente.`);
       reproducirSonido(220);
-      return;
+    } finally {
+      codigosEnProceso.current.delete(codigoLimpio);
     }
-
-    const nuevaLectura: Lectura = {
-      id: crypto.randomUUID(),
-      codigo: codigoLimpio,
-      fecha: new Date().toLocaleTimeString("es-EC"),
-    };
-
-    setLecturas((actuales) => [nuevaLectura, ...actuales]);
-    setTipoMensaje("success");
-    setMensaje(`Serie ${codigoLimpio} registrada correctamente.`);
-    setDestello(true);
-    window.setTimeout(() => setDestello(false), 400);
-    reproducirSonido(880);
   }
 
   return (
@@ -110,8 +122,8 @@ export default function RecepcionPage() {
 
         {mensaje && (
           <div
-            role="status"
-            aria-live="polite"
+            role={tipoMensaje === "error" ? "alert" : "status"}
+            aria-live={tipoMensaje === "error" ? "assertive" : "polite"}
             className={`rounded-md border p-3 text-sm ${
               tipoMensaje === "success"
                 ? "border-green-200 bg-green-50 text-green-800"

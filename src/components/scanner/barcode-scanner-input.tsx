@@ -1,3 +1,4 @@
+
 "use client"
 
 import * as React from "react"
@@ -31,9 +32,16 @@ export function BarcodeScannerInput({
     const codigo = valor.trim()
     if (!codigo) return
 
-    onScan(codigo)
+    // Limpiar el campo antes de procesar el código
     setValor("")
-    inputRef.current?.focus()
+
+    // Recuperar el foco después de actualizar el campo
+    requestAnimationFrame(() => {
+      if (!disabled) inputRef.current?.focus()
+    })
+
+    // Procesar el código escaneado
+    onScan(codigo)
   }
 
   return (
