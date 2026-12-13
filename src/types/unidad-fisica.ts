@@ -12,6 +12,7 @@ export type UnidadFisica = {
   productoId: string;
   numeroSerie: string;
   imei: string | null;
+  compraId: string | null;
   estado: EstadoUnidad;
   bodegaId: string;
   ubicacionId: string | null;
