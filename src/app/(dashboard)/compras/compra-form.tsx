@@ -146,7 +146,7 @@ export default function CompraForm() {
             onChange={(e) =>
               actualizarCampo("proveedorId", e.target.value)
             }
-            className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+            className="w-full rounded-md border bg-background min-h-11 px-3 py-2 text-sm"
           >
             <option value="">Selecciona un proveedor</option>
             {proveedores.map((proveedor) => (
@@ -174,7 +174,7 @@ export default function CompraForm() {
             onChange={(e) =>
               actualizarCampo("bodegaId", e.target.value)
             }
-            className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+            className="w-full rounded-md border bg-background min-h-11 px-3 py-2 text-sm"
           >
             <option value="">Selecciona una bodega</option>
             {bodegasActivas.map((bodega) => (
@@ -206,7 +206,7 @@ export default function CompraForm() {
             onChange={(e) =>
               actualizarCampo("productoId", e.target.value)
             }
-            className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+            className="w-full rounded-md border bg-background min-h-11 px-3 py-2 text-sm"
           >
             <option value="">Selecciona un producto</option>
             {productos.map((producto) => (
@@ -237,7 +237,7 @@ export default function CompraForm() {
             onChange={(e) =>
               actualizarCampo("cantidad", e.target.value)
             }
-            className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+            className="w-full rounded-md border bg-background min-h-11 px-3 py-2 text-sm"
           />
 
           {errores.cantidad && (
@@ -259,7 +259,7 @@ export default function CompraForm() {
       )}
 
       <div className="flex flex-wrap justify-end gap-3">
-        <Button
+        <Button className="min-h-11"
           type="button"
           variant="outline"
           onClick={() => router.push("/compras")}
@@ -267,7 +267,7 @@ export default function CompraForm() {
           Cancelar
         </Button>
 
-        <Button
+        <Button className="min-h-11"
           type="submit"
           disabled={
             guardando ||
