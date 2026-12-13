@@ -514,8 +514,8 @@ export default function ReportesPage() {
     setPagina(1);
   }
 
-  // TODO: integrar la protección de ruta con puedeVerModulo(rol, "reportes")
-  // en el middleware del PR #20 y redirigir a /catalogo si el rol no tiene permiso.
+  // Acceso solo GERENTE (puedeVerModulo). El middleware también redirige a /catalogo.
+  // BACKEND: al conectar el servicio real, el servidor debe validar el rol.
   if (!puedeVerModulo(rol, "reportes")) {
     return (
       <div className="rounded-lg border border-rose-200 bg-rose-50 p-6">

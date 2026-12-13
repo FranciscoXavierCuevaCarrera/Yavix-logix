@@ -1,9 +1,9 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 
-import { puedeVerCostos } from "@/lib/permissions";
+import { puedeVerCostos, puedeVerModulo } from "@/lib/permissions";
 import { useRol } from "@/lib/rol-context";
 
 import { obtenerCompras } from "@/lib/services/compras.service";
@@ -21,7 +21,6 @@ import {
 import { EstadoChip } from "@/components/shared/estado_chip";
 
 export default function ComprasPage() {
-  // TODO: Aplicar puedeVerModulo(rol, "compras") cuando se integre el middleware del PR #20.
   const rol = useRol();
   const mostrarCostos = puedeVerCostos(rol);
 
@@ -113,6 +112,27 @@ export default function ComprasPage() {
           currency: "USD",
         }),
     });
+  }
+
+  // Acceso solo ADMIN y COMPRAS (puedeVerModulo). El middleware también redirige.
+  // BACKEND: al conectar el servicio real, el servidor debe validar el rol.
+  if (!puedeVerModulo(rol, "compras")) {
+    return (
+      <div className="mx-auto max-w-xl space-y-4 rounded-lg border border-slate-200 bg-white p-6">
+        <h1 className="text-lg font-semibold text-slate-900">
+          Acceso restringido
+        </h1>
+        <p className="text-sm text-slate-600">
+          No tienes permisos para ver el módulo de compras.
+        </p>
+        <Link
+          href="/catalogo"
+          className="inline-block min-h-11 py-2.5 text-sm font-medium text-indigo-600 hover:underline"
+        >
+          Volver al catálogo
+        </Link>
+      </div>
+    );
   }
 
   return (

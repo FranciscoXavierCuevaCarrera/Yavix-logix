@@ -1,10 +1,11 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
+import { puedeHacer } from "@/lib/permissions";
+import { useRol } from "@/lib/rol-context";
 import {
   actualizarProveedor,
   obtenerProveedorPorId,
@@ -19,6 +20,9 @@ interface EditarProveedorClientProps {
 
 export function EditarProveedorClient({ id }: EditarProveedorClientProps) {
   const router = useRouter();
+  const rol = useRol();
+
+  const puedeGestionarProveedores = puedeHacer(rol, "proveedores_gestionar");
 
   const [proveedor, setProveedor] = useState<Proveedor | null>(null);
   const [cargando, setCargando] = useState(true);
@@ -58,10 +62,14 @@ export function EditarProveedorClient({ id }: EditarProveedorClientProps) {
   }, [id]);
 
   const handleUpdate = async (data: Parameters<typeof actualizarProveedor>[1]) => {
+    if (!puedeGestionarProveedores) {
+      return;
+    }
+
     setGuardando(true);
 
     try {
-      // TODO: Revalidar sesión y permiso "proveedores_gestionar" en el servidor al conectar el servicio real.
+      // BACKEND: al conectar el servicio real, el servidor debe revalidar la sesión y el permiso "proveedores_gestionar". Aquí solo se oculta la interfaz.
       await actualizarProveedor(id, data);
       router.push("/catalogo/proveedores");
       router.refresh();
@@ -69,6 +77,27 @@ export function EditarProveedorClient({ id }: EditarProveedorClientProps) {
       setGuardando(false);
     }
   };
+
+  if (!puedeGestionarProveedores) {
+    return (
+      <main className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-xl space-y-4 rounded-lg border border-slate-200 bg-white p-6">
+          <h1 className="text-lg font-semibold text-slate-900">
+            Acceso restringido
+          </h1>
+          <p className="text-sm text-slate-600">
+            No tienes permisos para editar proveedores.
+          </p>
+          <Link
+            href="/catalogo/proveedores"
+            className="inline-block text-sm font-medium text-indigo-600 hover:underline"
+          >
+            Volver a proveedores
+          </Link>
+        </div>
+      </main>
+    );
+  }
 
   if (cargando) {
     return (
