@@ -3,7 +3,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { obtenerPedidos, cancelarPedido } from "@/lib/services/pedidos.service";
+import {
+    obtenerPedidos,
+    cancelarPedido,
+    cambiarEstadoPedido,
+} from "@/lib/services/pedidos.service";
 import type { Pedido } from "@/types/pedido";
 import { EstadoChip } from "@/components/shared/estado_chip";
 import { Button } from "@/components/ui/button";
@@ -45,6 +49,20 @@ export default function PedidosClient() {
                 error instanceof Error
                     ? error.message
                     : "No se pudo cancelar el pedido."
+            );
+        }
+    }
+
+    async function manejarPreparacion(id: string) {
+        try {
+            setError("");
+            await cambiarEstadoPedido(id, "EN_PREPARACION");
+            await cargarPedidos();
+        } catch (error) {
+            setError(
+                error instanceof Error
+                    ? error.message
+                    : "No se pudo preparar el pedido."
             );
         }
     }
@@ -99,7 +117,10 @@ export default function PedidosClient() {
                     <tbody>
                         {pedidos.length === 0 ? (
                             <tr>
-                                <td colSpan={6} className="p-6 text-center text-muted-foreground">
+                                <td
+                                    colSpan={6}
+                                    className="p-6 text-center text-muted-foreground"
+                                >
                                     No hay pedidos registrados.
                                 </td>
                             </tr>
@@ -109,30 +130,59 @@ export default function PedidosClient() {
                                     <td className="p-3 font-mono tabular-nums">
                                         {pedido.codigo}
                                     </td>
+
                                     <td className="p-3">
                                         <p>{pedido.productoNombre}</p>
                                         <p className="font-mono text-xs text-muted-foreground">
                                             {pedido.productoSku}
                                         </p>
                                     </td>
+
                                     <td className="p-3">{pedido.cantidad}</td>
-                                    <td className="p-3">{formatoFecha(pedido.fechaCreacion)}</td>
+
+                                    <td className="p-3">
+                                        {formatoFecha(pedido.fechaCreacion)}
+                                    </td>
+
                                     <td className="p-3">
                                         <EstadoChip estado={pedido.estado} />
                                     </td>
+
                                     <td className="p-3">
-                                        {pedido.estado === "PENDIENTE_DESPACHO" ||
-                                            pedido.estado === "EN_PREPARACION" ? (
-                                            <Button
-                                                variant="destructive"
-                                                size="sm"
-                                                onClick={() => manejarCancelacion(pedido.id)}
-                                            >
-                                                Cancelar
-                                            </Button>
-                                        ) : (
-                                            <span className="text-muted-foreground">—</span>
-                                        )}
+                                        <div className="flex flex-wrap gap-2">
+                                            {pedido.estado === "PENDIENTE_DESPACHO" && (
+                                                <Button
+                                                    size="sm"
+                                                    onClick={() => manejarPreparacion(pedido.id)}
+                                                >
+                                                    Preparar
+                                                </Button>
+                                            )}
+
+                                            {pedido.estado === "EN_PREPARACION" && (
+                                                <Link
+                                                    href="/despachos"
+                                                    className="inline-flex h-9 items-center justify-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90"
+                                                >
+                                                    Ir a despachos
+                                                </Link>
+                                            )}
+
+                                            {(pedido.estado === "PENDIENTE_DESPACHO" ||
+                                                pedido.estado === "EN_PREPARACION") && (
+                                                    <Button
+                                                        variant="destructive"
+                                                        size="sm"
+                                                        onClick={() => manejarCancelacion(pedido.id)}
+                                                    >
+                                                        Cancelar
+                                                    </Button>
+                                                )}
+
+                                            {pedido.estado === "DESPACHADO" && (
+                                                <span className="text-muted-foreground">—</span>
+                                            )}
+                                        </div>
                                     </td>
                                 </tr>
                             ))

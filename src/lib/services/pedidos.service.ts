@@ -1,6 +1,7 @@
 
-import type { Pedido, PedidoInput } from "@/types/pedido";
+import type { EstadoPedido, Pedido, PedidoInput } from "@/types/pedido";
 import { obtenerProductoPorId } from "@/lib/services/productos.service";
+import { despacharUnidades } from "@/lib/services/inventario.service";
 
 // MOCK: servicio temporal con datos en memoria para pruebas del frontend.
 // Pendiente de conectar con el servicio real del backend.
@@ -12,7 +13,7 @@ let pedidos: Pedido[] = [
         clienteNombre: "Cliente de Prueba 001",
         clienteDocumento: "0000000000",
         clienteTelefono: "0000000000",
-        clienteDireccion: "Dirección ficticia - solo de pruebas",
+        clienteDireccion: "Direccion ficticia - solo de pruebas",
         productoId: "prod-001",
         productoSku: "CEL-SAM-S24-256",
         productoNombre: "Smartphone Galaxy S24 256GB Negro",
@@ -28,7 +29,7 @@ let pedidos: Pedido[] = [
         clienteNombre: "Cliente de Prueba 002",
         clienteDocumento: "1111111111",
         clienteTelefono: "1111111111",
-        clienteDireccion: "Dirección ficticia - solo de pruebas",
+        clienteDireccion: "Direccion ficticia - solo de pruebas",
         productoId: "prod-005",
         productoSku: "ACC-ANK-CHG-65W",
         productoNombre: "Cargador Anker 65W",
@@ -48,7 +49,7 @@ export async function crearPedido(datos: PedidoInput): Promise<Pedido> {
     const producto = await obtenerProductoPorId(datos.productoId);
 
     if (!producto || !producto.activo) {
-        throw new Error("El producto seleccionado no está disponible.");
+        throw new Error("El producto seleccionado no esta disponible.");
     }
 
     const siguienteNumero = pedidos.length + 1;
@@ -80,7 +81,7 @@ export async function cancelarPedido(id: string): Promise<Pedido> {
     const pedido = pedidos.find((item) => item.id === id);
 
     if (!pedido) {
-        throw new Error("No se encontró el pedido.");
+        throw new Error("No se encontro el pedido.");
     }
 
     if (pedido.estado === "DESPACHADO" || pedido.estado === "CANCELADO") {
@@ -90,4 +91,69 @@ export async function cancelarPedido(id: string): Promise<Pedido> {
     pedido.estado = "CANCELADO";
 
     return pedido;
+}
+
+export async function cambiarEstadoPedido(
+    id: string,
+    estado: EstadoPedido
+): Promise<Pedido> {
+    const pedido = pedidos.find((item) => item.id === id);
+
+    if (!pedido) {
+        throw new Error("No se encontro el pedido.");
+    }
+
+    if (pedido.estado !== "PENDIENTE_DESPACHO") {
+        throw new Error("El pedido no esta pendiente de preparacion.");
+    }
+
+    if (estado !== "EN_PREPARACION") {
+        throw new Error("El estado solicitado no es valido para esta operacion.");
+    }
+
+    pedido.estado = estado;
+
+    return { ...pedido };
+}
+
+export async function despacharPedido(
+    id: string,
+    datos: {
+        transportista: string;
+        guia: string;
+        series: string[];
+    }
+): Promise<Pedido> {
+    const pedido = pedidos.find((item) => item.id === id);
+
+    if (!pedido) {
+        throw new Error("No se encontro el pedido.");
+    }
+
+    if (pedido.estado !== "EN_PREPARACION") {
+        throw new Error("El pedido debe estar en preparacion para despacharse.");
+    }
+
+    if (!datos.transportista.trim()) {
+        throw new Error("Ingresa el nombre del transportista.");
+    }
+
+    if (!datos.guia.trim()) {
+        throw new Error("Ingresa el numero de guia.");
+    }
+
+    if (datos.series.length !== pedido.cantidad) {
+        throw new Error(
+            `Debes escanear exactamente ${pedido.cantidad} unidad(es).`
+        );
+    }
+
+    await despacharUnidades(datos.series, pedido.productoId);
+
+    pedido.estado = "DESPACHADO";
+    pedido.transportista = datos.transportista.trim();
+    pedido.guiaEnvio = datos.guia.trim();
+    pedido.fechaDespacho = new Date().toISOString();
+
+    return { ...pedido };
 }

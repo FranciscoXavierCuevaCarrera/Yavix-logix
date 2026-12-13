@@ -113,3 +113,57 @@ export async function obtenerUnidadPorSerie(
   );
   return encontrada ? { ...encontrada } : null;
 }
+
+
+export async function despacharUnidades(
+  codigos: string[],
+  productoId: string
+): Promise<UnidadFisica[]> {
+  if (codigos.length === 0) {
+    throw new Error("Debes escanear al menos una unidad.");
+  }
+
+  const unidadesEscaneadas = new Set<string>();
+
+  for (const codigo of codigos) {
+    const unidad = unidadesMock.find(
+      (item) => item.numeroSerie === codigo || item.imei === codigo
+    );
+
+    if (!unidad) {
+      throw new Error(`No existe una unidad con el código ${codigo}.`);
+    }
+
+    if (unidadesEscaneadas.has(unidad.id)) {
+      throw new Error("No puedes escanear una misma unidad dos veces.");
+    }
+
+    unidadesEscaneadas.add(unidad.id);
+  }
+
+  const unidadesEncontradas = codigos.map((codigo) => {
+    const unidad = unidadesMock.find(
+      (item) => item.numeroSerie === codigo || item.imei === codigo
+    );
+
+    if (!unidad) {
+      throw new Error(`No existe una unidad con el código ${codigo}.`);
+    }
+
+    if (unidad.productoId !== productoId) {
+      throw new Error(`La unidad ${codigo} no pertenece al producto del pedido.`);
+    }
+
+    if (unidad.estado !== "DISPONIBLE") {
+      throw new Error(`La unidad ${codigo} no está disponible para despacho.`);
+    }
+
+    return unidad;
+  });
+
+  unidadesEncontradas.forEach((unidad) => {
+    unidad.estado = "DESPACHADO";
+  });
+
+  return unidadesEncontradas.map((unidad) => ({ ...unidad }));
+}

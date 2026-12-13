@@ -20,6 +20,9 @@ export type Pedido = {
     total: number;
     estado: EstadoPedido;
     fechaCreacion: string;
+    transportista?: string;
+    guiaEnvio?: string;
+    fechaDespacho?: string;
 };
 
 export type PedidoInput = {
