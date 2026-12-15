@@ -1,8 +1,19 @@
-export default function TrasladosPage() {
-  return (
-    <div className="space-y-2">
-      <h1 className="text-2xl font-semibold text-slate-900">Traslados</h1>
-      <p className="text-sm text-slate-600">Módulo en construcción</p>
-    </div>
-  );
+
+import { redirect } from "next/navigation";
+import { obtenerRolActual } from "@/lib/session";
+import { puedeVerModulo } from "@/lib/permissions";
+import TrasladosClient from "./traslados-client";
+
+export default async function TrasladosPage() {
+  const rol = await obtenerRolActual();
+
+  if (!rol) {
+    redirect("/login");
+  }
+
+  if (!puedeVerModulo(rol, "traslados")) {
+    redirect("/catalogo");
+  }
+
+  return <TrasladosClient />;
 }

@@ -260,3 +260,32 @@ export async function despacharUnidades(
 
   return unidadesEncontradas.map((unidad) => ({ ...unidad }));
 }
+
+export async function trasladarUnidadABodega(
+  id: string,
+  bodegaDestinoId: string
+): Promise<UnidadFisica> {
+  const unidad = unidadesMock.find((item) => item.id === id);
+
+  if (!unidad) {
+    throw new Error("Unidad no encontrada.");
+  }
+
+  const bodega = bodegasMock.find(
+    (item) => item.id === bodegaDestinoId && item.activa
+  );
+
+  if (!bodega) {
+    throw new Error("La bodega de destino no existe o está inactiva.");
+  }
+
+  if (unidad.estado !== "EN_TRANSITO") {
+    throw new Error("La unidad no está en tránsito.");
+  }
+
+  unidad.bodegaId = bodegaDestinoId;
+  unidad.ubicacionId = null;
+  unidad.estado = "DISPONIBLE";
+
+  return { ...unidad };
+}
