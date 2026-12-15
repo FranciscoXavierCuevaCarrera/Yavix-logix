@@ -1,3 +1,4 @@
+
 import Link from "next/link";
 
 import { puedeHacer } from "@/lib/permissions";
@@ -27,7 +28,7 @@ export default async function EditarProductoPage({
             No tienes permisos para editar productos.
           </p>
           <Link
-            href="/catalogo"
+            href="/catalogo/productos"
             className="inline-block text-sm font-medium text-indigo-600 hover:underline"
           >
             Volver a productos

@@ -1,7 +1,9 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 import {
   obtenerProductoPorId,
@@ -17,12 +19,13 @@ interface EditarProductoClientProps {
 }
 
 export function EditarProductoClient({ id }: EditarProductoClientProps) {
+  const router = useRouter();
+
   const [producto, setProducto] = useState<ProductoSinCostos | null>(null);
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
   const [errorGuardado, setErrorGuardado] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
-  const [mensajeExito, setMensajeExito] = useState("");
 
   useEffect(() => {
     let cancelado = false;
@@ -51,7 +54,7 @@ export function EditarProductoClient({ id }: EditarProductoClientProps) {
       }
     }
 
-    cargarProducto();
+    void cargarProducto();
 
     return () => {
       cancelado = true;
@@ -60,7 +63,6 @@ export function EditarProductoClient({ id }: EditarProductoClientProps) {
 
   const handleUpdate = async (data: ProductoInput) => {
     setGuardando(true);
-    setMensajeExito("");
     setErrorGuardado(null);
 
     try {
@@ -69,7 +71,7 @@ export function EditarProductoClient({ id }: EditarProductoClientProps) {
       void costoPromedio;
 
       setProducto(productoSinCostos);
-      setMensajeExito("Producto actualizado correctamente.");
+      router.push("/catalogo/productos");
     } catch (error) {
       setErrorGuardado(
         error instanceof Error
@@ -100,7 +102,7 @@ export function EditarProductoClient({ id }: EditarProductoClientProps) {
             {errorCarga ?? "No se encontró el producto solicitado."}
           </p>
           <Link
-            href="/catalogo"
+            href="/catalogo/productos"
             className="text-sm font-medium text-indigo-600 hover:underline"
           >
             Volver a productos
@@ -130,21 +132,12 @@ export function EditarProductoClient({ id }: EditarProductoClientProps) {
           </div>
 
           <Link
-            href="/catalogo"
+            href="/catalogo/productos"
             className="text-sm font-medium text-indigo-600 hover:text-indigo-700 hover:underline"
           >
             Volver a productos
           </Link>
         </div>
-
-        {mensajeExito ? (
-          <div
-            role="status"
-            className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-700"
-          >
-            {mensajeExito}
-          </div>
-        ) : null}
 
         {errorGuardado ? (
           <div

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 import { puedeHacer } from "@/lib/permissions";
 import { useRol } from "@/lib/rol-context";
@@ -11,25 +12,23 @@ import { ProductoForm } from "../producto-form";
 import type { ProductoInput } from "../producto-schema";
 
 export default function NuevoProductoPage() {
+  const router = useRouter();
   const rol = useRol();
   const [guardando, setGuardando] = useState(false);
-  const [mensajeExito, setMensajeExito] = useState("");
   const [errorGuardado, setErrorGuardado] = useState<string | null>(null);
 
   const puedeEditarProductos = puedeHacer(rol, "productos_editar");
 
   const handleCreate = async (data: ProductoInput) => {
-    if (!puedeEditarProductos) {
-      return;
-    }
+    if (!puedeEditarProductos) return;
 
     setGuardando(true);
-    setMensajeExito("");
     setErrorGuardado(null);
 
     try {
       await crearProducto(data);
-      setMensajeExito("Producto registrado correctamente.");
+      router.push("/catalogo/productos");
+      router.refresh();
     } catch (error) {
       setErrorGuardado(
         error instanceof Error
@@ -52,7 +51,7 @@ export default function NuevoProductoPage() {
             No tienes permisos para registrar nuevos productos.
           </p>
           <Link
-            href="/catalogo"
+            href="/catalogo/productos"
             className="inline-block text-sm font-medium text-indigo-600 hover:underline"
           >
             Volver a productos
@@ -76,21 +75,12 @@ export default function NuevoProductoPage() {
           </div>
 
           <Link
-            href="/catalogo"
+            href="/catalogo/productos"
             className="text-sm font-medium text-indigo-600 hover:text-indigo-700 hover:underline"
           >
             Volver a productos
           </Link>
         </div>
-
-        {mensajeExito ? (
-          <div
-            role="status"
-            className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-700"
-          >
-            {mensajeExito}
-          </div>
-        ) : null}
 
         {errorGuardado ? (
           <div
