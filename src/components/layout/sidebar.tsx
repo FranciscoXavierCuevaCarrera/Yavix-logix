@@ -32,7 +32,8 @@ export function Sidebar({ rol }: { rol: Rol }) {
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
         {modulosVisibles.map((modulo) => {
           const Icono = modulo.icono;
-          const activo = pathname.startsWith(modulo.href);
+          const activo =
+  pathname === modulo.href || pathname.startsWith(`${modulo.href}/`);
 
           return (
             <Link

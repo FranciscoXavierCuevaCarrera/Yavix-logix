@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -15,7 +16,10 @@ import {
 
 export default function ProveedoresPage() {
   const rol = useRol();
-  const puedeGestionarProveedores = puedeHacer(rol, "proveedores_gestionar");
+  const puedeGestionarProveedores = puedeHacer(
+    rol,
+    "proveedores_gestionar"
+  );
 
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -66,6 +70,7 @@ export default function ProveedoresPage() {
       render: (proveedor) => (
         <div className="space-y-1">
           <p>{proveedor.razonSocial}</p>
+
           {puedeGestionarProveedores ? (
             <Link
               href={`/catalogo/proveedores/${proveedor.id}/editar`}
@@ -116,9 +121,11 @@ export default function ProveedoresPage() {
           <p className="text-sm text-slate-500">
             Catálogo / Proveedores
           </p>
+
           <h1 className="text-2xl font-semibold text-slate-900">
             Proveedores
           </h1>
+
           <p className="mt-1 text-sm text-slate-600">
             Consulta y administra los proveedores registrados.
           </p>
@@ -141,6 +148,7 @@ export default function ProveedoresPage() {
       ) : error ? (
         <div className="rounded-lg border border-red-200 bg-red-50 p-6 text-center">
           <p className="font-medium text-red-700">{error}</p>
+
           <button
             onClick={() => setIntento((actual) => actual + 1)}
             className="mt-3 rounded-md bg-red-600 px-4 py-2 text-sm text-white hover:bg-red-700"
@@ -153,6 +161,7 @@ export default function ProveedoresPage() {
           <p className="font-medium text-slate-700">
             No hay proveedores registrados.
           </p>
+
           <p className="mt-1 text-sm text-slate-500">
             {puedeGestionarProveedores
               ? "Puedes comenzar registrando un nuevo proveedor."

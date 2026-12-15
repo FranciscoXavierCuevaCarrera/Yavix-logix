@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -22,7 +23,10 @@ export function EditarProveedorClient({ id }: EditarProveedorClientProps) {
   const router = useRouter();
   const rol = useRol();
 
-  const puedeGestionarProveedores = puedeHacer(rol, "proveedores_gestionar");
+  const puedeGestionarProveedores = puedeHacer(
+    rol,
+    "proveedores_gestionar"
+  );
 
   const [proveedor, setProveedor] = useState<Proveedor | null>(null);
   const [cargando, setCargando] = useState(true);
@@ -61,7 +65,9 @@ export function EditarProveedorClient({ id }: EditarProveedorClientProps) {
     };
   }, [id]);
 
-  const handleUpdate = async (data: Parameters<typeof actualizarProveedor>[1]) => {
+  const handleUpdate = async (
+    data: Parameters<typeof actualizarProveedor>[1]
+  ) => {
     if (!puedeGestionarProveedores) {
       return;
     }
@@ -69,8 +75,10 @@ export function EditarProveedorClient({ id }: EditarProveedorClientProps) {
     setGuardando(true);
 
     try {
-      // BACKEND: al conectar el servicio real, el servidor debe revalidar la sesión y el permiso "proveedores_gestionar". Aquí solo se oculta la interfaz.
+      // BACKEND: el servidor deberá revalidar la sesión y el permiso
+      // "proveedores_gestionar" al conectar el servicio real.
       await actualizarProveedor(id, data);
+
       router.push("/catalogo/proveedores");
       router.refresh();
     } finally {
@@ -85,9 +93,11 @@ export function EditarProveedorClient({ id }: EditarProveedorClientProps) {
           <h1 className="text-lg font-semibold text-slate-900">
             Acceso restringido
           </h1>
+
           <p className="text-sm text-slate-600">
             No tienes permisos para editar proveedores.
           </p>
+
           <Link
             href="/catalogo/proveedores"
             className="inline-block text-sm font-medium text-indigo-600 hover:underline"
@@ -102,7 +112,9 @@ export function EditarProveedorClient({ id }: EditarProveedorClientProps) {
   if (cargando) {
     return (
       <main className="min-h-screen bg-slate-50 p-6">
-        <p className="text-sm text-slate-600">Cargando proveedor...</p>
+        <p className="text-sm text-slate-600">
+          Cargando proveedor...
+        </p>
       </main>
     );
   }
@@ -114,9 +126,11 @@ export function EditarProveedorClient({ id }: EditarProveedorClientProps) {
           <h1 className="text-lg font-semibold text-slate-900">
             Proveedor no encontrado
           </h1>
+
           <p className="text-sm text-slate-600">
             {error ?? "No se encontró el proveedor solicitado."}
           </p>
+
           <Link
             href="/catalogo/proveedores"
             className="text-sm font-medium text-indigo-600 hover:underline"
@@ -136,9 +150,11 @@ export function EditarProveedorClient({ id }: EditarProveedorClientProps) {
             <p className="text-xs font-medium tracking-wide text-slate-500 uppercase">
               Catálogo / Proveedores
             </p>
+
             <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
               Editar proveedor
             </h1>
+
             <p className="text-sm text-slate-500">
               RUC actual:{" "}
               <span className="font-mono font-medium text-slate-700 tabular-nums">

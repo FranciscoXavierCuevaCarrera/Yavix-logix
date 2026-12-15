@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -65,11 +66,13 @@ export function ProveedorForm({
   }, [initialData, reset]);
 
   const busy = isSubmitting || isLoading;
+
   const resolvedSubmitLabel =
     submitLabel ?? (isEditing ? "Guardar cambios" : "Registrar proveedor");
 
   const handleFormSubmit = async (values: ProveedorFormValues) => {
     setSubmitError(null);
+
     const payload = toProveedorPayload(values);
 
     try {
@@ -79,6 +82,7 @@ export function ProveedorForm({
         error instanceof Error && error.message
           ? error.message
           : "No se pudo guardar la información del proveedor. Inténtalo nuevamente.";
+
       setSubmitError(message);
     }
   };
@@ -95,10 +99,12 @@ export function ProveedorForm({
           <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 ring-1 ring-indigo-100">
             <Building2 className="size-5" aria-hidden="true" />
           </div>
+
           <div className="space-y-1">
             <CardTitle className="text-lg font-semibold text-slate-900">
               {isEditing ? "Editar proveedor" : "Registrar proveedor"}
             </CardTitle>
+
             <CardDescription className="text-sm text-slate-500">
               {isEditing
                 ? "Actualiza los datos fiscales y de contacto del proveedor seleccionado."
@@ -124,6 +130,7 @@ export function ProveedorForm({
               <Label htmlFor="proveedor-ruc" className="text-slate-700">
                 RUC <span className="text-red-600">*</span>
               </Label>
+
               <Input
                 id="proveedor-ruc"
                 type="text"
@@ -139,6 +146,7 @@ export function ProveedorForm({
                 className="h-10 border-slate-200 bg-white font-mono text-sm tracking-wide tabular-nums focus-visible:border-indigo-600 focus-visible:ring-indigo-600/20"
                 {...register("ruc")}
               />
+
               {errors.ruc ? (
                 <p
                   id="proveedor-ruc-error"
@@ -161,6 +169,7 @@ export function ProveedorForm({
               >
                 Razón social <span className="text-red-600">*</span>
               </Label>
+
               <Input
                 id="proveedor-razon-social"
                 type="text"
@@ -170,11 +179,14 @@ export function ProveedorForm({
                 disabled={busy}
                 aria-invalid={Boolean(errors.razonSocial)}
                 aria-describedby={
-                  errors.razonSocial ? "proveedor-razon-social-error" : undefined
+                  errors.razonSocial
+                    ? "proveedor-razon-social-error"
+                    : undefined
                 }
                 className="h-10 border-slate-200 bg-white text-sm focus-visible:border-indigo-600 focus-visible:ring-indigo-600/20"
                 {...register("razonSocial")}
               />
+
               {errors.razonSocial ? (
                 <p
                   id="proveedor-razon-social-error"
@@ -194,6 +206,7 @@ export function ProveedorForm({
                 (opcional)
               </span>
             </Label>
+
             <Input
               id="proveedor-contacto"
               type="text"
@@ -208,6 +221,7 @@ export function ProveedorForm({
               className="h-10 border-slate-200 bg-white text-sm focus-visible:border-indigo-600 focus-visible:ring-indigo-600/20"
               {...register("contacto")}
             />
+
             {errors.contacto ? (
               <p
                 id="proveedor-contacto-error"
@@ -227,6 +241,7 @@ export function ProveedorForm({
                   (opcional)
                 </span>
               </Label>
+
               <Input
                 id="proveedor-email"
                 type="email"
@@ -241,6 +256,7 @@ export function ProveedorForm({
                 className="h-10 border-slate-200 bg-white text-sm focus-visible:border-indigo-600 focus-visible:ring-indigo-600/20"
                 {...register("email")}
               />
+
               {errors.email ? (
                 <p
                   id="proveedor-email-error"
@@ -259,6 +275,7 @@ export function ProveedorForm({
                   (opcional)
                 </span>
               </Label>
+
               <Input
                 id="proveedor-telefono"
                 type="tel"
@@ -273,6 +290,7 @@ export function ProveedorForm({
                 className="h-10 border-slate-200 bg-white text-sm tabular-nums focus-visible:border-indigo-600 focus-visible:ring-indigo-600/20"
                 {...register("telefono")}
               />
+
               {errors.telefono ? (
                 <p
                   id="proveedor-telefono-error"
