@@ -59,7 +59,8 @@ export function DataTable<T>({
           setPagina(1)
         }}
         placeholder={placeholderBusqueda}
-        className="max-w-sm"
+        aria-label={placeholderBusqueda}
+        className="h-11 max-w-sm"
       />
 
       <div className="rounded-lg border border-slate-200 bg-white">
@@ -114,7 +115,7 @@ export function DataTable<T>({
         <div className="flex gap-2">
           <Button
             variant="outline"
-            size="sm"
+            className="h-11 px-3"
             disabled={paginaActual <= 1}
             onClick={() => setPagina(paginaActual - 1)}
           >
@@ -122,7 +123,7 @@ export function DataTable<T>({
           </Button>
           <Button
             variant="outline"
-            size="sm"
+            className="h-11 px-3"
             disabled={paginaActual >= totalPaginas}
             onClick={() => setPagina(paginaActual + 1)}
           >

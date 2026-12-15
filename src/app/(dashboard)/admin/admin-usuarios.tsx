@@ -6,14 +6,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { DataTable, type Columna } from "@/components/shared/data_table";
+import { EstadoChip } from "@/components/shared/estado_chip";
+import { EstadoVacio } from "@/components/shared/estado_vacio";
 import { ROLES } from "@/lib/permissions";
 import type { UsuarioAdmin } from "@/lib/services/usuarios.service";
 import { esquemaUsuario, type DatosUsuario } from "./usuario-schema";
@@ -93,11 +88,36 @@ export function AdminUsuarios({ usuariosIniciales }: Props) {
     cancelar();
   }
 
+  const columnas: Columna<UsuarioAdmin>[] = [
+    { clave: "nombre", titulo: "Nombre", render: (u) => u.nombre },
+    { clave: "correo", titulo: "Correo", render: (u) => u.correo },
+    { clave: "rol", titulo: "Rol", render: (u) => u.rol },
+    {
+      clave: "estado",
+      titulo: "Estado",
+      render: (u) => <EstadoChip estado={u.activo ? "ACTIVO" : "INACTIVO"} />,
+    },
+    {
+      clave: "acciones",
+      titulo: "Acciones",
+      render: (u) => (
+        <Button
+          variant="outline"
+          onClick={() => abrirEditar(u)}
+          className="h-11 px-3"
+        >
+          Editar
+        </Button>
+      ),
+    },
+  ];
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-slate-600">
-          Datos de prueba (MOCK). Nunca se muestra la contraseña.
+          Datos de prueba (MOCK): los cambios no se guardan y se pierden al
+          recargar. Nunca se muestra la contraseña.
         </p>
         <Button onClick={abrirNuevo} className="h-11 px-4">
           Nuevo usuario
@@ -118,6 +138,7 @@ export function AdminUsuarios({ usuariosIniciales }: Props) {
             <Label htmlFor="nombre">Nombre</Label>
             <Input
               id="nombre"
+              className="h-11"
               aria-invalid={!!errors.nombre}
               {...register("nombre")}
             />
@@ -133,6 +154,7 @@ export function AdminUsuarios({ usuariosIniciales }: Props) {
             <Input
               id="correo"
               type="email"
+              className="h-11"
               aria-invalid={!!errors.correo}
               {...register("correo")}
             />
@@ -163,19 +185,19 @@ export function AdminUsuarios({ usuariosIniciales }: Props) {
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex min-h-11 items-center gap-2">
             <input
               id="activo"
               type="checkbox"
               className="size-4"
               {...register("activo")}
             />
-            <Label htmlFor="activo">Usuario activo</Label>
+            <Label htmlFor="activo" className="min-h-11">Usuario activo</Label>
           </div>
 
           <div className="flex gap-2">
             <Button type="submit" className="h-11 px-4">
-              Guardar
+              Guardar (demo)
             </Button>
             <Button
               type="button"
@@ -190,45 +212,17 @@ export function AdminUsuarios({ usuariosIniciales }: Props) {
       )}
 
       {usuarios.length === 0 ? (
-        <p className="rounded-xl bg-white p-6 text-center text-sm text-slate-600 ring-1 ring-slate-200">
-          No hay usuarios todavía. Crea el primero con el botón &quot;Nuevo
-          usuario&quot;.
-        </p>
+        <EstadoVacio
+          titulo="No hay usuarios todavía"
+          descripcion='Crea el primero con el botón "Nuevo usuario".'
+        />
       ) : (
-        <div className="rounded-xl bg-white ring-1 ring-slate-200">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Nombre</TableHead>
-                <TableHead>Correo</TableHead>
-                <TableHead>Rol</TableHead>
-                <TableHead>Activo</TableHead>
-                <TableHead>
-                  <span className="sr-only">Acciones</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {usuarios.map((usuario) => (
-                <TableRow key={usuario.id}>
-                  <TableCell>{usuario.nombre}</TableCell>
-                  <TableCell>{usuario.correo}</TableCell>
-                  <TableCell>{usuario.rol}</TableCell>
-                  <TableCell>{usuario.activo ? "Sí" : "No"}</TableCell>
-                  <TableCell>
-                    <Button
-                      variant="outline"
-                      onClick={() => abrirEditar(usuario)}
-                      className="h-11 px-3"
-                    >
-                      Editar
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <DataTable
+          columnas={columnas}
+          datos={usuarios}
+          textoBusqueda={(u) => `${u.nombre} ${u.correo} ${u.rol}`}
+          placeholderBusqueda="Buscar por nombre, correo o rol..."
+        />
       )}
     </div>
   );

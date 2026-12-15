@@ -1,4 +1,5 @@
 ﻿import { cn } from "@/lib/utils";
+import type { EstadoUnidad } from "@/types/unidad-fisica";
 
 export type EstadoCompra =
   | "BORRADOR"
@@ -23,11 +24,15 @@ export type EstadoRma =
   | "RESUELTO_NOTA_CREDITO"
   | "RECHAZADO";
 
+export type EstadoUsuario = "ACTIVO" | "INACTIVO";
+
 export type EstadoChipValor =
   | EstadoCompra
   | EstadoReporteCompra
   | EstadoPedido
-  | EstadoRma;
+  | EstadoRma
+  | EstadoUnidad
+  | EstadoUsuario;
 
 type Configuracion = { etiqueta: string; clases: string };
 
@@ -56,6 +61,18 @@ const configuracion: Record<EstadoChipValor, Configuracion> = {
   EN_PREPARACION: { etiqueta: "En preparación", clases: azul },
   DESPACHADO: { etiqueta: "Despachado", clases: gris },
   CANCELADO: { etiqueta: "Cancelado", clases: rojo },
+
+  // Unidades físicas (DESPACHADO ya está definido en pedidos)
+  DISPONIBLE: { etiqueta: "Disponible", clases: verde },
+  RESERVADO: { etiqueta: "Reservado", clases: ambar },
+  EN_TRANSITO: { etiqueta: "En tránsito", clases: azul },
+  EN_RMA_CLIENTE: { etiqueta: "En RMA cliente", clases: naranja },
+  EN_RMA_PROVEEDOR: { etiqueta: "En RMA proveedor", clases: purpura },
+  BAJA: { etiqueta: "Baja", clases: rojo },
+
+  // Usuarios
+  ACTIVO: { etiqueta: "Activo", clases: verde },
+  INACTIVO: { etiqueta: "Inactivo", clases: gris },
 
   // Casos de RMA
   RECIBIDO_CLIENTE: { etiqueta: "Recibido del cliente", clases: naranja },

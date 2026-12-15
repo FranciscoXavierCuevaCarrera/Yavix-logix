@@ -1,4 +1,4 @@
-type PropiedadesEstadoError = {
+﻿type PropiedadesEstadoError = {
   mensaje: string;
   onReintentar?: () => void;
 };

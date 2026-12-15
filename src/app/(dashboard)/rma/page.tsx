@@ -197,7 +197,7 @@ export default function RmaPage() {
             onChange={(e) =>
               setFiltroEstado(e.target.value as EstadoRma | "TODOS")
             }
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-500 sm:max-w-xs"
+            className="h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm outline-none focus:border-blue-500 sm:max-w-xs"
           >
             <option value="TODOS">Todos los estados</option>
             <option value="RECIBIDO_CLIENTE">Recibido del cliente</option>

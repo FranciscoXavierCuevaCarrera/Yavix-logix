@@ -1,8 +1,13 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
+
 import { DataTable, type Columna } from "@/components/shared/data_table";
+import { EstadoCarga } from "@/components/shared/estado_carga";
+import { EstadoChip } from "@/components/shared/estado_chip";
+import { EstadoError } from "@/components/shared/estado_error";
 import { EstadoVacio } from "@/components/shared/estado_vacio";
+
 import {
   obtenerStockAccesorios,
   obtenerUnidades,
@@ -11,21 +16,13 @@ import {
   obtenerProductos,
   obtenerProductosSinCostos,
 } from "@/lib/services/productos.service";
+
 import { bodegasMock } from "@/types/bodega";
 import type { StockAccesorio, UnidadFisica } from "@/types/unidad-fisica";
 import type { Producto, ProductoSinCostos } from "@/types/producto";
+
 import { useRol } from "@/lib/rol-context";
 import { puedeVerCostos } from "@/lib/permissions";
-
-const etiquetasEstado: Record<string, string> = {
-  EN_TRANSITO: "En tránsito",
-  DISPONIBLE: "Disponible",
-  RESERVADO: "Reservado",
-  DESPACHADO: "Despachado",
-  EN_RMA_CLIENTE: "RMA cliente",
-  EN_RMA_PROVEEDOR: "RMA proveedor",
-  BAJA: "Baja",
-};
 
 type ProductoInventario = Producto | ProductoSinCostos;
 
@@ -38,6 +35,7 @@ export default function InventarioPage() {
   const [productos, setProductos] = useState<ProductoInventario[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
+  const [intento, setIntento] = useState(0);
 
   useEffect(() => {
     let activo = true;
@@ -75,7 +73,7 @@ export default function InventarioPage() {
     return () => {
       activo = false;
     };
-  }, [mostrarCostos]);
+  }, [mostrarCostos, intento]);
 
   const columnas: Columna<UnidadFisica>[] = [
     {
@@ -107,11 +105,7 @@ export default function InventarioPage() {
     {
       clave: "estado",
       titulo: "Estado",
-      render: (unidad) => (
-        <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
-          {etiquetasEstado[unidad.estado] ?? unidad.estado}
-        </span>
-      ),
+      render: (unidad) => <EstadoChip estado={unidad.estado} />,
     },
     ...(mostrarCostos
       ? [
@@ -174,19 +168,18 @@ export default function InventarioPage() {
           Inventario
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Consulta las unidades físicas registradas, su estado actual y el stock
-          de accesorios sin serie.
+          Consulta las unidades físicas registradas, su estado actual y el
+          stock de accesorios sin serie.
         </p>
       </div>
 
       {cargando ? (
-        <p className="text-sm text-slate-500">
-          Cargando inventario...
-        </p>
+        <EstadoCarga mensaje="Cargando inventario..." />
       ) : error ? (
-        <div role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-700">
-          {error}
-        </div>
+        <EstadoError
+          mensaje={error}
+          onReintentar={() => setIntento((actual) => actual + 1)}
+        />
       ) : (
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -217,25 +210,36 @@ export default function InventarioPage() {
               Unidades físicas
             </h2>
 
-            <DataTable
-              columnas={columnas}
-              datos={unidades}
-              textoBusqueda={(unidad) => {
-                const producto = productos.find(
-                  (p) => p.id === unidad.productoId
-                );
+            {unidades.length === 0 ? (
+              <EstadoVacio
+                titulo="No hay unidades en el inventario"
+                descripcion="Las unidades recibidas aparecerán en este listado."
+              />
+            ) : (
+              <DataTable
+                columnas={columnas}
+                datos={unidades}
+                textoBusqueda={(unidad) => {
+                  const producto = productos.find(
+                    (p) => p.id === unidad.productoId
+                  );
+                  const bodega = bodegasMock.find(
+                    (b) => b.id === unidad.bodegaId
+                  );
 
-                return [
-                  unidad.numeroSerie,
-                  unidad.imei ?? "",
-                  producto?.nombre ?? "",
-                  producto?.sku ?? "",
-                  unidad.bodegaId,
-                  unidad.estado,
-                ].join(" ");
-              }}
-              placeholderBusqueda="Buscar por serie, IMEI o producto..."
-            />
+                  return [
+                    unidad.numeroSerie,
+                    unidad.imei ?? "",
+                    producto?.nombre ?? "",
+                    producto?.sku ?? "",
+                    bodega?.nombre ?? "",
+                    bodega?.codigo ?? "",
+                    unidad.estado.replaceAll("_", " "),
+                  ].join(" ");
+                }}
+                placeholderBusqueda="Buscar por serie, IMEI, SKU, producto o bodega..."
+              />
+            )}
           </section>
 
           <section className="space-y-3">
@@ -265,9 +269,10 @@ export default function InventarioPage() {
                   return [
                     producto?.nombre ?? "",
                     producto?.sku ?? "",
+                    item.bodegaId,
                   ].join(" ");
                 }}
-                placeholderBusqueda="Buscar por nombre o SKU..."
+                placeholderBusqueda="Buscar por nombre, SKU o bodega..."
               />
             )}
           </section>
@@ -276,3 +281,4 @@ export default function InventarioPage() {
     </div>
   );
 }
+
