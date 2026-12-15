@@ -29,7 +29,7 @@ export function BarcodeScannerInput({
     if (e.key !== "Enter") return
     e.preventDefault()
 
-    const codigo = valor.trim()
+    const codigo = valor.trim().toUpperCase()
     if (!codigo) return
 
     // Limpiar el campo antes de procesar el código

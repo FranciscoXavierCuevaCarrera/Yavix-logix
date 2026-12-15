@@ -17,6 +17,7 @@ const pedidoSchema = z.object({
     clienteDocumento: z.string().trim().min(1, "Ingresa el documento del cliente."),
     clienteTelefono: z.string(),
     clienteDireccion: z.string().trim().min(1, "Ingresa la dirección del cliente."),
+    clienteCiudad: z.string().trim().min(1, "Ingresa la ciudad del cliente."),
     productoId: z.string().min(1, "Selecciona un producto."),
     cantidad: z.coerce.number().int().positive("La cantidad debe ser mayor que cero."),
 });
@@ -34,6 +35,7 @@ export default function PedidoForm() {
         clienteDocumento: "",
         clienteTelefono: "",
         clienteDireccion: "",
+        clienteCiudad: "",
         productoId: "",
         cantidad: "1",
     });
@@ -168,10 +170,26 @@ export default function PedidoForm() {
                         id="clienteDireccion"
                         value={datos.clienteDireccion}
                         onChange={(e) => actualizarCampo("clienteDireccion", e.target.value)}
-                        className="w-full rounded-md border bg-background min-h-11 min-h-11 px-3 py-2 text-sm"
+                        className="w-full rounded-md border bg-background min-h-11 px-3 py-2 text-sm"
                     />
                     {errores.clienteDireccion && (
                         <p className="text-sm text-destructive">{errores.clienteDireccion}</p>
+                    )}
+                </div>
+
+                <div className="space-y-2">
+                    <label htmlFor="clienteCiudad" className="text-sm font-medium">
+                        Ciudad *
+                    </label>
+                    <input
+                        id="clienteCiudad"
+                        value={datos.clienteCiudad}
+                        onChange={(e) => actualizarCampo("clienteCiudad", e.target.value)}
+                        placeholder="Ej. Quito"
+                        className="w-full rounded-md border bg-background min-h-11 px-3 py-2 text-sm"
+                    />
+                    {errores.clienteCiudad && (
+                        <p className="text-sm text-destructive">{errores.clienteCiudad}</p>
                     )}
                 </div>
             </section>

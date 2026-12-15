@@ -1,17 +1,16 @@
-
 import { redirect } from "next/navigation";
-import { obtenerRolActual } from "@/lib/session";
+import { obtenerSesionActual } from "@/lib/session";
 import { puedeVerModulo } from "@/lib/permissions";
 import DespachosClient from "./despachos-client";
 
 export default async function DespachosPage() {
-  const rol = await obtenerRolActual();
+  const sesion = await obtenerSesionActual();
 
-  if (!rol) {
+  if (!sesion) {
     redirect("/login");
   }
 
-  if (!puedeVerModulo(rol, "despachos")) {
+  if (!puedeVerModulo(sesion.rol, "despachos")) {
     redirect("/catalogo");
   }
 

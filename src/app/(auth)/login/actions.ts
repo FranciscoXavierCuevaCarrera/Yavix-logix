@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { NOMBRE_COOKIE_ROL } from "@/lib/session";
+import { NOMBRE_COOKIE_ROL, NOMBRE_COOKIE_USUARIO } from "@/lib/session";
 import { verificarCredenciales } from "@/lib/usuarios-demo";
 import { esquemaLogin, type DatosLogin } from "./schema";
 
@@ -33,20 +33,24 @@ export async function iniciarSesion(
   }
 
   const almacen = await cookies();
-  almacen.set(NOMBRE_COOKIE_ROL, usuario.rol, {
+  const opcionesCookie = {
     httpOnly: true,
-    sameSite: "lax",
+    sameSite: "lax" as const,
     secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: OCHO_HORAS_EN_SEGUNDOS,
-  });
+  };
+
+  almacen.set(NOMBRE_COOKIE_ROL, usuario.rol, opcionesCookie);
+  almacen.set(NOMBRE_COOKIE_USUARIO, usuario.id, opcionesCookie);
 
   redirect("/catalogo");
 }
 
-// Cierra la sesión: borra la cookie del rol y vuelve al login.
+// Cierra la sesión: borra las cookies de sesión y vuelve al login.
 export async function cerrarSesion(): Promise<void> {
   const almacen = await cookies();
   almacen.delete(NOMBRE_COOKIE_ROL);
+  almacen.delete(NOMBRE_COOKIE_USUARIO);
   redirect("/login");
 }

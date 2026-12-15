@@ -1,15 +1,19 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
 import { DataTable, type Columna } from "@/components/shared/data_table";
+import { EstadoVacio } from "@/components/shared/estado_vacio";
 import {
+  obtenerStockAccesorios,
   obtenerUnidades,
 } from "@/lib/services/inventario.service";
-import { obtenerProductos } from "@/lib/services/productos.service";
+import {
+  obtenerProductos,
+  obtenerProductosSinCostos,
+} from "@/lib/services/productos.service";
 import { bodegasMock } from "@/types/bodega";
-import type { UnidadFisica } from "@/types/unidad-fisica";
-import type { Producto } from "@/types/producto";
+import type { StockAccesorio, UnidadFisica } from "@/types/unidad-fisica";
+import type { Producto, ProductoSinCostos } from "@/types/producto";
 import { useRol } from "@/lib/rol-context";
 import { puedeVerCostos } from "@/lib/permissions";
 
@@ -23,12 +27,15 @@ const etiquetasEstado: Record<string, string> = {
   BAJA: "Baja",
 };
 
+type ProductoInventario = Producto | ProductoSinCostos;
+
 export default function InventarioPage() {
   const rol = useRol();
   const mostrarCostos = puedeVerCostos(rol);
 
   const [unidades, setUnidades] = useState<UnidadFisica[]>([]);
-  const [productos, setProductos] = useState<Producto[]>([]);
+  const [stockAccesorios, setStockAccesorios] = useState<StockAccesorio[]>([]);
+  const [productos, setProductos] = useState<ProductoInventario[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
 
@@ -40,14 +47,16 @@ export default function InventarioPage() {
         setCargando(true);
         setError("");
 
-        const [unidadesObtenidas, productosObtenidos] =
+        const [unidadesObtenidas, accesoriosObtenidos, productosObtenidos] =
           await Promise.all([
             obtenerUnidades(),
-            obtenerProductos(),
+            obtenerStockAccesorios(),
+            mostrarCostos ? obtenerProductos() : obtenerProductosSinCostos(),
           ]);
 
         if (activo) {
           setUnidades(unidadesObtenidas);
+          setStockAccesorios(accesoriosObtenidos);
           setProductos(productosObtenidos);
         }
       } catch {
@@ -61,12 +70,12 @@ export default function InventarioPage() {
       }
     }
 
-    cargarDatos();
+    void cargarDatos();
 
     return () => {
       activo = false;
     };
-  }, []);
+  }, [mostrarCostos]);
 
   const columnas: Columna<UnidadFisica>[] = [
     {
@@ -122,6 +131,42 @@ export default function InventarioPage() {
       : []),
   ];
 
+  const columnasAccesorios: Columna<StockAccesorio>[] = [
+    {
+      clave: "producto",
+      titulo: "Producto",
+      render: (item) =>
+        productos.find((p) => p.id === item.productoId)?.nombre ??
+        item.productoId,
+    },
+    {
+      clave: "sku",
+      titulo: "SKU",
+      esCodigo: true,
+      render: (item) =>
+        productos.find((p) => p.id === item.productoId)?.sku ?? "—",
+    },
+    {
+      clave: "bodega",
+      titulo: "Bodega",
+      render: (item) =>
+        bodegasMock.find((b) => b.id === item.bodegaId)?.nombre ??
+        item.bodegaId,
+    },
+    {
+      clave: "cantidadDisponible",
+      titulo: "Cantidad disponible",
+      alinearDerecha: true,
+      render: (item) => item.cantidadDisponible,
+    },
+    {
+      clave: "cantidadReservada",
+      titulo: "Cantidad reservada",
+      alinearDerecha: true,
+      render: (item) => item.cantidadReservada,
+    },
+  ];
+
   return (
     <div className="space-y-6">
       <div>
@@ -129,7 +174,8 @@ export default function InventarioPage() {
           Inventario
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Consulta las unidades físicas registradas y su estado actual.
+          Consulta las unidades físicas registradas, su estado actual y el stock
+          de accesorios sin serie.
         </p>
       </div>
 
@@ -166,25 +212,65 @@ export default function InventarioPage() {
             </div>
           </div>
 
-          <DataTable
-            columnas={columnas}
-            datos={unidades}
-            textoBusqueda={(unidad) => {
-              const producto = productos.find(
-                (p) => p.id === unidad.productoId
-              );
+          <section className="space-y-3">
+            <h2 className="text-lg font-semibold text-slate-900">
+              Unidades físicas
+            </h2>
 
-              return [
-                unidad.numeroSerie,
-                unidad.imei ?? "",
-                producto?.nombre ?? "",
-                producto?.sku ?? "",
-                unidad.bodegaId,
-                unidad.estado,
-              ].join(" ");
-            }}
-            placeholderBusqueda="Buscar por serie, IMEI o producto..."
-          />
+            <DataTable
+              columnas={columnas}
+              datos={unidades}
+              textoBusqueda={(unidad) => {
+                const producto = productos.find(
+                  (p) => p.id === unidad.productoId
+                );
+
+                return [
+                  unidad.numeroSerie,
+                  unidad.imei ?? "",
+                  producto?.nombre ?? "",
+                  producto?.sku ?? "",
+                  unidad.bodegaId,
+                  unidad.estado,
+                ].join(" ");
+              }}
+              placeholderBusqueda="Buscar por serie, IMEI o producto..."
+            />
+          </section>
+
+          <section className="space-y-3">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900">
+                Stock de accesorios
+              </h2>
+              <p className="text-sm text-slate-600">
+                Existencias por bodega para productos sin número de serie.
+              </p>
+            </div>
+
+            {stockAccesorios.length === 0 ? (
+              <EstadoVacio
+                titulo="No hay stock de accesorios registrado"
+                descripcion="No se encontraron existencias de accesorios para mostrar."
+              />
+            ) : (
+              <DataTable
+                columnas={columnasAccesorios}
+                datos={stockAccesorios}
+                textoBusqueda={(item) => {
+                  const producto = productos.find(
+                    (p) => p.id === item.productoId
+                  );
+
+                  return [
+                    producto?.nombre ?? "",
+                    producto?.sku ?? "",
+                  ].join(" ");
+                }}
+                placeholderBusqueda="Buscar por nombre o SKU..."
+              />
+            )}
+          </section>
         </>
       )}
     </div>

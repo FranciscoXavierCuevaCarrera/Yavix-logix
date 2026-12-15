@@ -14,7 +14,7 @@ export function EstadoError({ mensaje, onReintentar }: PropiedadesEstadoError) {
         <button
           type="button"
           onClick={onReintentar}
-          className="mt-3 rounded-md bg-red-600 px-4 py-2 text-sm text-white hover:bg-red-700"
+          className="mt-3 inline-flex min-h-11 items-center justify-center rounded-md bg-red-600 px-4 py-2 text-sm text-white hover:bg-red-700"
         >
           Intentar nuevamente
         </button>
