@@ -1,282 +1,346 @@
-
 "use client";
 
-import { useEffect, useState } from "react";
+import { Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { z } from "zod";
-
-import { obtenerProductosSinCostos } from "@/lib/services/productos.service";
-import { obtenerProveedores } from "@/lib/services/proveedores.service";
-import { crearCompra } from "@/lib/services/compras.service";
-
-import { bodegasMock } from "@/types/bodega";
-import type { ProductoSinCostos } from "@/types/producto";
-import type { Proveedor } from "@/types/proveedor";
-import type { CompraInput } from "@/types/compra";
-
+import { useState, useTransition } from "react";
+import { createOrdenCompraAction } from "@/actions/compras.actions";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
-const compraSchema = z.object({
-  proveedorId: z.string().min(1, "Selecciona un proveedor."),
-  bodegaId: z.string().min(1, "Selecciona una bodega."),
-  productoId: z.string().min(1, "Selecciona un producto."),
-  cantidad: z.coerce.number().int().positive(
-    "La cantidad debe ser mayor que cero."
-  ),
-});
+export interface CompraFormProveedor {
+  id: string;
+  ruc: string;
+  razonSocial: string;
+}
 
-export default function CompraForm() {
+export interface CompraFormBodega {
+  id: string;
+  codigo: string;
+  nombre: string;
+}
+
+export interface CompraFormProducto {
+  id: string;
+  sku: string;
+  nombre: string;
+  requiereSerie: boolean;
+  costoPromedio: string;
+}
+
+interface LineaDraft {
+  productoId: string;
+  cantidadOrdenada: string;
+  costoUnitario: string;
+}
+
+interface CompraFormProps {
+  proveedores: CompraFormProveedor[];
+  bodegas: CompraFormBodega[];
+  productos: CompraFormProducto[];
+}
+
+export default function CompraForm({
+  proveedores,
+  bodegas,
+  productos,
+}: CompraFormProps) {
   const router = useRouter();
+  const [isPending, startTransition] = useTransition();
 
-  const [proveedores, setProveedores] = useState<Proveedor[]>([]);
-  const [productos, setProductos] = useState<ProductoSinCostos[]>([]);
+  const [proveedorId, setProveedorId] = useState("");
+  const [bodegaDestinoId, setBodegaDestinoId] = useState("");
+  const [observaciones, setObservaciones] = useState("");
+  const [lineas, setLineas] = useState<LineaDraft[]>([
+    { productoId: "", cantidadOrdenada: "1", costoUnitario: "0.00" },
+  ]);
+  const [error, setError] = useState<string | null>(null);
 
-  const [cargando, setCargando] = useState(true);
-  const [guardando, setGuardando] = useState(false);
-  const [error, setError] = useState("");
-  const [errores, setErrores] = useState<Record<string, string>>({});
+  const agregarLinea = () => {
+    setLineas((prev) => [
+      ...prev,
+      { productoId: "", cantidadOrdenada: "1", costoUnitario: "0.00" },
+    ]);
+  };
 
-  const [datos, setDatos] = useState({
-    proveedorId: "",
-    bodegaId: "",
-    productoId: "",
-    cantidad: "1",
-  });
+  const eliminarLinea = (index: number) => {
+    setLineas((prev) => prev.filter((_, i) => i !== index));
+  };
 
-  const bodegasActivas = bodegasMock.filter((bodega) => bodega.activa);
+  const actualizarLinea = (
+    index: number,
+    campo: keyof LineaDraft,
+    valor: string
+  ) => {
+    setLineas((prev) =>
+      prev.map((linea, i) => {
+        if (i !== index) return linea;
+        if (campo === "productoId") {
+          const prod = productos.find((p) => p.id === valor);
+          return {
+            ...linea,
+            productoId: valor,
+            costoUnitario:
+              prod && Number(prod.costoPromedio) > 0
+                ? prod.costoPromedio
+                : linea.costoUnitario,
+          };
+        }
+        return { ...linea, [campo]: valor };
+      })
+    );
+  };
 
-  useEffect(() => {
-    async function cargarDatos() {
-      try {
-        const [resultadoProveedores, resultadoProductos] =
-          await Promise.all([
-            obtenerProveedores(),
-            obtenerProductosSinCostos(),
-          ]);
+  const montoTotal = lineas.reduce((sum, l) => {
+    const qty = Number(l.cantidadOrdenada);
+    const cost = Number(l.costoUnitario);
+    if (!Number.isFinite(qty) || !Number.isFinite(cost)) return sum;
+    return sum + Math.max(0, qty) * Math.max(0, cost);
+  }, 0);
 
-        setProveedores(
-          resultadoProveedores.filter((proveedor) => proveedor.activo)
-        );
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setError(null);
 
-        setProductos(
-          resultadoProductos.filter((producto) => producto.activo)
-        );
-      } catch {
-        setError("No se pudieron cargar los datos del formulario.");
-      } finally {
-        setCargando(false);
-      }
-    }
-
-    cargarDatos();
-  }, []);
-
-  function actualizarCampo(campo: string, valor: string) {
-    setDatos((actuales) => ({
-      ...actuales,
-      [campo]: valor,
-    }));
-  }
-
-  async function manejarEnvio(
-    evento: React.FormEvent<HTMLFormElement>
-  ) {
-    evento.preventDefault();
-    setError("");
-    setErrores({});
-
-    const resultado = compraSchema.safeParse(datos);
-
-    if (!resultado.success) {
-      const nuevosErrores: Record<string, string> = {};
-
-      resultado.error.issues.forEach((issue) => {
-        const campo = String(issue.path[0]);
-        nuevosErrores[campo] = issue.message;
+    startTransition(async () => {
+      const result = await createOrdenCompraAction({
+        proveedorId,
+        bodegaDestinoId,
+        observaciones,
+        lineas: lineas.map((l) => ({
+          productoId: l.productoId,
+          cantidadOrdenada: Number(l.cantidadOrdenada),
+          costoUnitario: l.costoUnitario,
+        })),
       });
 
-      setErrores(nuevosErrores);
-      return;
-    }
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
 
-    const datosCompra: CompraInput = {
-      proveedorId: resultado.data.proveedorId,
-      bodegaId: resultado.data.bodegaId,
-      lineas: [
-        {
-          productoId: resultado.data.productoId,
-          cantidadOrdenada: resultado.data.cantidad,
-        },
-      ],
-    };
-
-    try {
-      setGuardando(true);
-      await crearCompra(datosCompra);
-      router.push("/compras");
+      router.push(`/compras/${result.data.id}`);
       router.refresh();
-    } catch (error) {
-      setError(
-        error instanceof Error
-          ? error.message
-          : "No se pudo crear la orden de compra."
-      );
-    } finally {
-      setGuardando(false);
-    }
-  }
-
-  if (cargando) {
-    return <p>Cargando datos del formulario...</p>;
-  }
+    });
+  };
 
   return (
-    <form onSubmit={manejarEnvio} className="space-y-6">
-      <section className="space-y-4 rounded-lg border p-5">
-        <h2 className="text-lg font-semibold">Datos de la orden</h2>
+    <form onSubmit={handleSubmit} className="space-y-6">
+      <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+        <h2 className="text-lg font-semibold text-slate-900">
+          Datos de la orden de compra
+        </h2>
 
-        <div className="space-y-2">
-          <label htmlFor="proveedorId" className="text-sm font-medium">
-            Proveedor *
-          </label>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="proveedorId">Proveedor *</Label>
+            <select
+              id="proveedorId"
+              required
+              disabled={isPending}
+              value={proveedorId}
+              onChange={(e) => setProveedorId(e.target.value)}
+              className="min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+            >
+              <option value="">Selecciona un proveedor</option>
+              {proveedores.map((prov) => (
+                <option key={prov.id} value={prov.id}>
+                  {prov.ruc} — {prov.razonSocial}
+                </option>
+              ))}
+            </select>
+          </div>
 
-          <select
-            id="proveedorId"
-            value={datos.proveedorId}
-            onChange={(e) =>
-              actualizarCampo("proveedorId", e.target.value)
-            }
-            className="w-full rounded-md border bg-background min-h-11 px-3 py-2 text-sm"
-          >
-            <option value="">Selecciona un proveedor</option>
-            {proveedores.map((proveedor) => (
-              <option key={proveedor.id} value={proveedor.id}>
-                {proveedor.razonSocial}
-              </option>
-            ))}
-          </select>
-
-          {errores.proveedorId && (
-            <p className="text-sm text-destructive">
-              {errores.proveedorId}
-            </p>
-          )}
+          <div className="space-y-1.5">
+            <Label htmlFor="bodegaDestinoId">Bodega de destino *</Label>
+            <select
+              id="bodegaDestinoId"
+              required
+              disabled={isPending}
+              value={bodegaDestinoId}
+              onChange={(e) => setBodegaDestinoId(e.target.value)}
+              className="min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+            >
+              <option value="">Selecciona una bodega</option>
+              {bodegas.map((bod) => (
+                <option key={bod.id} value={bod.id}>
+                  {bod.codigo} — {bod.nombre}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
-        <div className="space-y-2">
-          <label htmlFor="bodegaId" className="text-sm font-medium">
-            Bodega de destino *
-          </label>
-
-          <select
-            id="bodegaId"
-            value={datos.bodegaId}
-            onChange={(e) =>
-              actualizarCampo("bodegaId", e.target.value)
-            }
-            className="w-full rounded-md border bg-background min-h-11 px-3 py-2 text-sm"
-          >
-            <option value="">Selecciona una bodega</option>
-            {bodegasActivas.map((bodega) => (
-              <option key={bodega.id} value={bodega.id}>
-                {bodega.codigo} - {bodega.nombre}
-              </option>
-            ))}
-          </select>
-
-          {errores.bodegaId && (
-            <p className="text-sm text-destructive">
-              {errores.bodegaId}
-            </p>
-          )}
-        </div>
-      </section>
-
-      <section className="space-y-4 rounded-lg border p-5">
-        <h2 className="text-lg font-semibold">Producto de la compra</h2>
-
-        <div className="space-y-2">
-          <label htmlFor="productoId" className="text-sm font-medium">
-            Producto *
-          </label>
-
-          <select
-            id="productoId"
-            value={datos.productoId}
-            onChange={(e) =>
-              actualizarCampo("productoId", e.target.value)
-            }
-            className="w-full rounded-md border bg-background min-h-11 px-3 py-2 text-sm"
-          >
-            <option value="">Selecciona un producto</option>
-            {productos.map((producto) => (
-              <option key={producto.id} value={producto.id}>
-                {producto.sku} - {producto.nombre}
-              </option>
-            ))}
-          </select>
-
-          {errores.productoId && (
-            <p className="text-sm text-destructive">
-              {errores.productoId}
-            </p>
-          )}
-        </div>
-
-        <div className="space-y-2">
-          <label htmlFor="cantidad" className="text-sm font-medium">
-            Cantidad *
-          </label>
-
-          <input
-            id="cantidad"
-            type="number"
-            min="1"
-            step="1"
-            value={datos.cantidad}
-            onChange={(e) =>
-              actualizarCampo("cantidad", e.target.value)
-            }
-            className="w-full rounded-md border bg-background min-h-11 px-3 py-2 text-sm"
+        <div className="space-y-1.5">
+          <Label htmlFor="observaciones">Observaciones (opcional)</Label>
+          <Input
+            id="observaciones"
+            disabled={isPending}
+            value={observaciones}
+            onChange={(e) => setObservaciones(e.target.value)}
+            placeholder="Referencia de proforma, condiciones de entrega..."
           />
-
-          {errores.cantidad && (
-            <p className="text-sm text-destructive">
-              {errores.cantidad}
-            </p>
-          )}
         </div>
       </section>
 
-      <p className="text-sm text-muted-foreground">
-        La orden se registrará inicialmente con estado PENDIENTE.
-      </p>
+      <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold text-slate-900">
+            Detalle de productos
+          </h2>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={isPending}
+            onClick={agregarLinea}
+            className="gap-1.5"
+          >
+            <Plus className="size-4" />
+            Agregar línea
+          </Button>
+        </div>
 
-      {error && (
-        <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
+        <div className="space-y-3">
+          {lineas.map((linea, index) => {
+            const subtotal =
+              (Number(linea.cantidadOrdenada) || 0) *
+              (Number(linea.costoUnitario) || 0);
+
+            return (
+              <div
+                key={index}
+                className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50/50 p-3 sm:grid-cols-12 sm:items-end"
+              >
+                <div className="space-y-1.5 sm:col-span-6">
+                  <Label htmlFor={`prod-${index}`}>Producto *</Label>
+                  <select
+                    id={`prod-${index}`}
+                    required
+                    disabled={isPending}
+                    value={linea.productoId}
+                    onChange={(e) =>
+                      actualizarLinea(index, "productoId", e.target.value)
+                    }
+                    className="min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                  >
+                    <option value="">Selecciona un producto</option>
+                    {productos.map((prod) => (
+                      <option key={prod.id} value={prod.id}>
+                        {prod.sku} — {prod.nombre} (
+                        {prod.requiereSerie ? "Serializado" : "Accesorio"})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor={`qty-${index}`}>Cantidad *</Label>
+                  <Input
+                    id={`qty-${index}`}
+                    type="number"
+                    min={1}
+                    step={1}
+                    required
+                    disabled={isPending}
+                    value={linea.cantidadOrdenada}
+                    onChange={(e) =>
+                      actualizarLinea(index, "cantidadOrdenada", e.target.value)
+                    }
+                    className="min-h-11 bg-white font-mono tabular-nums"
+                  />
+                </div>
+
+                <div className="space-y-1.5 sm:col-span-2">
+                  <Label htmlFor={`cost-${index}`}>Costo unit. (USD) *</Label>
+                  <Input
+                    id={`cost-${index}`}
+                    type="text"
+                    inputMode="decimal"
+                    required
+                    disabled={isPending}
+                    value={linea.costoUnitario}
+                    onChange={(e) =>
+                      actualizarLinea(index, "costoUnitario", e.target.value)
+                    }
+                    className="min-h-11 bg-white font-mono tabular-nums"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-2 sm:col-span-2 sm:justify-end">
+                  <div className="text-right">
+                    <p className="text-[11px] text-slate-500">Subtotal</p>
+                    <p className="font-mono text-sm font-semibold text-slate-900 tabular-nums">
+                      ${subtotal.toFixed(2)}
+                    </p>
+                  </div>
+                  {lineas.length > 1 ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-sm"
+                      disabled={isPending}
+                      onClick={() => eliminarLinea(index)}
+                      aria-label="Eliminar línea"
+                      className="border-rose-200 text-rose-700 hover:bg-rose-50"
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center justify-between border-t border-slate-200 pt-4">
+          <p className="text-xs text-slate-500">
+            La orden se creará atómicamente en estado{" "}
+            <span className="font-mono font-semibold text-slate-700">
+              BORRADOR
+            </span>
+            .
+          </p>
+          <div className="text-right">
+            <p className="text-xs text-slate-500">Total estimado</p>
+            <p className="font-mono text-xl font-bold text-slate-900 tabular-nums">
+              ${montoTotal.toFixed(2)}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {error ? (
+        <div
+          role="alert"
+          className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+        >
           {error}
-        </p>
-      )}
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap justify-end gap-3">
-        <Button className="min-h-11"
+        <Button
           type="button"
           variant="outline"
+          disabled={isPending}
+          className="min-h-11"
           onClick={() => router.push("/compras")}
         >
           Cancelar
         </Button>
 
-        <Button className="min-h-11"
+        <Button
           type="submit"
           disabled={
-            guardando ||
+            isPending ||
             proveedores.length === 0 ||
-            productos.length === 0 ||
-            bodegasActivas.length === 0
+            bodegas.length === 0 ||
+            productos.length === 0
           }
+          className="min-h-11 bg-slate-900 text-white hover:bg-slate-800"
         >
-          {guardando ? "Registrando..." : "Crear orden de compra"}
+          {isPending ? "Registrando orden..." : "Crear orden de compra"}
         </Button>
       </div>
     </form>

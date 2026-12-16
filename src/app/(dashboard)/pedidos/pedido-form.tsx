@@ -1,280 +1,319 @@
-
 "use client";
 
-import { useEffect, useState } from "react";
+import { Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { z } from "zod";
-import {
-    obtenerProductosSinCostos,
-} from "@/lib/services/productos.service";
-import { crearPedido } from "@/lib/services/pedidos.service";
-import type { PedidoInput } from "@/types/pedido";
-import type { ProductoSinCostos } from "@/types/producto";
+import { useState, useTransition } from "react";
+import { createPedidoVentaAction } from "@/actions/pedidos.actions";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
-const pedidoSchema = z.object({
-    clienteNombre: z.string().trim().min(1, "Ingresa el nombre del cliente."),
-    clienteDocumento: z.string().trim().min(1, "Ingresa el documento del cliente."),
-    clienteTelefono: z.string(),
-    clienteDireccion: z.string().trim().min(1, "Ingresa la dirección del cliente."),
-    clienteCiudad: z.string().trim().min(1, "Ingresa la ciudad del cliente."),
-    productoId: z.string().min(1, "Selecciona un producto."),
-    cantidad: z.coerce.number().int().positive("La cantidad debe ser mayor que cero."),
-});
+export interface PedidoFormBodega {
+  id: string;
+  codigo: string;
+  nombre: string;
+}
 
-export default function PedidoForm() {
-    const router = useRouter();
+export interface PedidoFormProducto {
+  id: string;
+  sku: string;
+  nombre: string;
+  requiereSerie: boolean;
+  precioVenta: string;
+}
 
-    const [productos, setProductos] = useState<ProductoSinCostos[]>([]);
-    const [cargando, setCargando] = useState(true);
-    const [guardando, setGuardando] = useState(false);
-    const [error, setError] = useState("");
-    const [errores, setErrores] = useState<Record<string, string>>({});
-    const [datos, setDatos] = useState({
-        clienteNombre: "",
-        clienteDocumento: "",
-        clienteTelefono: "",
-        clienteDireccion: "",
-        clienteCiudad: "",
-        productoId: "",
-        cantidad: "1",
+interface LineaDraft {
+  productoId: string;
+  cantidad: string;
+}
+
+export default function PedidoForm({
+  bodegas,
+  productos,
+}: {
+  bodegas: PedidoFormBodega[];
+  productos: PedidoFormProducto[];
+}) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+
+  const [clienteNombre, setClienteNombre] = useState("");
+  const [clienteDocumento, setClienteDocumento] = useState("");
+  const [clienteTelefono, setClienteTelefono] = useState("");
+  const [clienteDireccion, setClienteDireccion] = useState("");
+  const [bodegaId, setBodegaId] = useState("");
+  const [lineas, setLineas] = useState<LineaDraft[]>([
+    { productoId: "", cantidad: "1" },
+  ]);
+  const [error, setError] = useState<string | null>(null);
+
+  const agregarLinea = () => {
+    setLineas((prev) => [...prev, { productoId: "", cantidad: "1" }]);
+  };
+
+  const eliminarLinea = (idx: number) => {
+    setLineas((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const actualizarLinea = (
+    idx: number,
+    campo: keyof LineaDraft,
+    valor: string
+  ) => {
+    setLineas((prev) =>
+      prev.map((l, i) => (i === idx ? { ...l, [campo]: valor } : l))
+    );
+  };
+
+  const montoTotal = lineas.reduce((sum, l) => {
+    const prod = productos.find((p) => p.id === l.productoId);
+    const qty = Number(l.cantidad);
+    if (!prod || !Number.isFinite(qty)) return sum;
+    return sum + Math.max(0, qty) * Number(prod.precioVenta);
+  }, 0);
+
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setError(null);
+
+    startTransition(async () => {
+      const res = await createPedidoVentaAction({
+        clienteNombre,
+        clienteDocumento,
+        clienteTelefono,
+        clienteDireccion,
+        bodegaId,
+        lineas: lineas.map((l) => ({
+          productoId: l.productoId,
+          cantidad: Number(l.cantidad),
+        })),
+      });
+
+      if (!res.ok) {
+        setError(res.error);
+        return;
+      }
+
+      router.push("/pedidos");
+      router.refresh();
     });
+  };
 
-    useEffect(() => {
-        async function cargarProductos() {
-            try {
-                const resultado = await obtenerProductosSinCostos();
-                setProductos(resultado.filter((producto) => producto.activo));
-            } catch {
-                setError("No se pudieron cargar los productos.");
-            } finally {
-                setCargando(false);
-            }
-        }
+  return (
+    <form onSubmit={handleSubmit} className="space-y-6">
+      <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+        <h2 className="text-lg font-semibold text-slate-900">
+          Datos del cliente y bodega de despacho
+        </h2>
 
-        cargarProductos();
-    }, []);
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="ped-nombre">Nombre completo *</Label>
+            <Input
+              id="ped-nombre"
+              required
+              disabled={isPending}
+              value={clienteNombre}
+              onChange={(e) => setClienteNombre(e.target.value)}
+              placeholder="María Fernanda López"
+              className="min-h-11"
+            />
+          </div>
 
-    const productoSeleccionado = productos.find(
-        (producto) => producto.id === datos.productoId
-    );
+          <div className="space-y-1.5">
+            <Label htmlFor="ped-doc">Cédula / RUC *</Label>
+            <Input
+              id="ped-doc"
+              required
+              disabled={isPending}
+              value={clienteDocumento}
+              onChange={(e) => setClienteDocumento(e.target.value)}
+              placeholder="1712345678"
+              className="min-h-11 font-mono tabular-nums"
+            />
+          </div>
 
-    const formatoPrecio = (valor: number) =>
-        new Intl.NumberFormat("es-EC", {
-            style: "currency",
-            currency: "USD",
-        }).format(valor);
+          <div className="space-y-1.5">
+            <Label htmlFor="ped-tel">Teléfono</Label>
+            <Input
+              id="ped-tel"
+              disabled={isPending}
+              value={clienteTelefono}
+              onChange={(e) => setClienteTelefono(e.target.value)}
+              placeholder="+593 99 123 4567"
+              className="min-h-11 font-mono tabular-nums"
+            />
+          </div>
 
-    function actualizarCampo(campo: string, valor: string) {
-        setDatos((actuales) => ({
-            ...actuales,
-            [campo]: valor,
-        }));
-    }
+          <div className="space-y-1.5">
+            <Label htmlFor="ped-bodega">Bodega de despacho *</Label>
+            <select
+              id="ped-bodega"
+              required
+              disabled={isPending}
+              value={bodegaId}
+              onChange={(e) => setBodegaId(e.target.value)}
+              className="min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm"
+            >
+              <option value="">Selecciona una bodega</option>
+              {bodegas.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.codigo} — {b.nombre}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
 
-    async function manejarEnvio(evento: React.FormEvent<HTMLFormElement>) {
-        evento.preventDefault();
-        setError("");
-        setErrores({});
+        <div className="space-y-1.5">
+          <Label htmlFor="ped-dir">Dirección de entrega *</Label>
+          <Input
+            id="ped-dir"
+            required
+            disabled={isPending}
+            value={clienteDireccion}
+            onChange={(e) => setClienteDireccion(e.target.value)}
+            placeholder="Av. República E7-120 y Diego de Almagro, Quito"
+            className="min-h-11"
+          />
+        </div>
+      </section>
 
-        const resultado = pedidoSchema.safeParse(datos);
+      <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold text-slate-900">
+            Productos solicitados
+          </h2>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={isPending}
+            onClick={agregarLinea}
+            className="gap-1.5"
+          >
+            <Plus className="size-4" />
+            Agregar línea
+          </Button>
+        </div>
 
-        if (!resultado.success) {
-            const nuevosErrores: Record<string, string> = {};
+        <div className="space-y-3">
+          {lineas.map((linea, idx) => {
+            const prod = productos.find((p) => p.id === linea.productoId);
+            const subtotal = prod
+              ? (Number(linea.cantidad) || 0) * Number(prod.precioVenta)
+              : 0;
 
-            resultado.error.issues.forEach((issue) => {
-                const campo = String(issue.path[0]);
-                nuevosErrores[campo] = issue.message;
-            });
-
-            setErrores(nuevosErrores);
-            return;
-        }
-
-        const datosPedido: PedidoInput = {
-            ...resultado.data,
-        };
-
-        try {
-            setGuardando(true);
-            await crearPedido(datosPedido);
-            router.push("/pedidos");
-            router.refresh();
-        } catch (error) {
-            setError(
-                error instanceof Error
-                    ? error.message
-                    : "No se pudo crear el pedido."
-            );
-        } finally {
-            setGuardando(false);
-        }
-    }
-
-    if (cargando) {
-        return <p>Cargando productos...</p>;
-    }
-
-    return (
-        <form onSubmit={manejarEnvio} className="space-y-6">
-            <section className="space-y-4 rounded-lg border p-5">
-                <h2 className="text-lg font-semibold">Datos del cliente</h2>
-
-                <div className="space-y-2">
-                    <label htmlFor="clienteNombre" className="text-sm font-medium">
-                        Nombre completo *
-                    </label>
-                    <input
-                        id="clienteNombre"
-                        value={datos.clienteNombre}
-                        onChange={(e) => actualizarCampo("clienteNombre", e.target.value)}
-                        className="w-full rounded-md border bg-background min-h-11 min-h-11 min-h-11 px-3 py-2 text-sm"
-                    />
-                    {errores.clienteNombre && (
-                        <p className="text-sm text-destructive">{errores.clienteNombre}</p>
-                    )}
+            return (
+              <div
+                key={idx}
+                className="grid grid-cols-1 gap-3 rounded-lg border border-slate-200 bg-slate-50/50 p-3 sm:grid-cols-12 sm:items-end"
+              >
+                <div className="space-y-1 sm:col-span-7">
+                  <Label htmlFor={`ped-prod-${idx}`}>Producto *</Label>
+                  <select
+                    id={`ped-prod-${idx}`}
+                    required
+                    disabled={isPending}
+                    value={linea.productoId}
+                    onChange={(e) =>
+                      actualizarLinea(idx, "productoId", e.target.value)
+                    }
+                    className="min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm"
+                  >
+                    <option value="">Selecciona un producto</option>
+                    {productos.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.sku} — {p.nombre} (${p.precioVenta})
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
-                <div className="space-y-2">
-                    <label htmlFor="clienteDocumento" className="text-sm font-medium">
-                        Cédula o RUC *
-                    </label>
-                    <input
-                        id="clienteDocumento"
-                        value={datos.clienteDocumento}
-                        onChange={(e) => actualizarCampo("clienteDocumento", e.target.value)}
-                        className="w-full rounded-md border bg-background min-h-11 min-h-11 min-h-11 px-3 py-2 text-sm font-mono"
-                    />
-                    {errores.clienteDocumento && (
-                        <p className="text-sm text-destructive">{errores.clienteDocumento}</p>
-                    )}
+                <div className="space-y-1 sm:col-span-2">
+                  <Label htmlFor={`ped-qty-${idx}`}>Cantidad *</Label>
+                  <Input
+                    id={`ped-qty-${idx}`}
+                    type="number"
+                    min={1}
+                    required
+                    disabled={isPending}
+                    value={linea.cantidad}
+                    onChange={(e) =>
+                      actualizarLinea(idx, "cantidad", e.target.value)
+                    }
+                    className="min-h-11 bg-white font-mono tabular-nums"
+                  />
                 </div>
 
-                <div className="space-y-2">
-                    <label htmlFor="clienteTelefono" className="text-sm font-medium">
-                        Teléfono
-                    </label>
-                    <input
-                        id="clienteTelefono"
-                        value={datos.clienteTelefono}
-                        onChange={(e) => actualizarCampo("clienteTelefono", e.target.value)}
-                        className="w-full rounded-md border bg-background min-h-11 min-h-11 min-h-11 px-3 py-2 text-sm"
-                    />
-                </div>
-
-                <div className="space-y-2">
-                    <label htmlFor="clienteDireccion" className="text-sm font-medium">
-                        Dirección *
-                    </label>
-                    <input
-                        id="clienteDireccion"
-                        value={datos.clienteDireccion}
-                        onChange={(e) => actualizarCampo("clienteDireccion", e.target.value)}
-                        className="w-full rounded-md border bg-background min-h-11 px-3 py-2 text-sm"
-                    />
-                    {errores.clienteDireccion && (
-                        <p className="text-sm text-destructive">{errores.clienteDireccion}</p>
-                    )}
-                </div>
-
-                <div className="space-y-2">
-                    <label htmlFor="clienteCiudad" className="text-sm font-medium">
-                        Ciudad *
-                    </label>
-                    <input
-                        id="clienteCiudad"
-                        value={datos.clienteCiudad}
-                        onChange={(e) => actualizarCampo("clienteCiudad", e.target.value)}
-                        placeholder="Ej. Quito"
-                        className="w-full rounded-md border bg-background min-h-11 px-3 py-2 text-sm"
-                    />
-                    {errores.clienteCiudad && (
-                        <p className="text-sm text-destructive">{errores.clienteCiudad}</p>
-                    )}
-                </div>
-            </section>
-
-            <section className="space-y-4 rounded-lg border p-5">
-                <h2 className="text-lg font-semibold">Producto del pedido</h2>
-
-                <div className="space-y-2">
-                    <label htmlFor="productoId" className="text-sm font-medium">
-                        Producto *
-                    </label>
-                    <select
-                        id="productoId"
-                        value={datos.productoId}
-                        onChange={(e) => actualizarCampo("productoId", e.target.value)}
-                        className="w-full rounded-md border bg-background min-h-11 min-h-11 px-3 py-2 text-sm"
+                <div className="flex items-center justify-between gap-2 sm:col-span-3 sm:justify-end">
+                  <div className="text-right">
+                    <p className="text-[11px] text-slate-500">Subtotal</p>
+                    <p className="font-mono text-sm font-semibold text-slate-900 tabular-nums">
+                      ${subtotal.toFixed(2)}
+                    </p>
+                  </div>
+                  {lineas.length > 1 ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-sm"
+                      onClick={() => eliminarLinea(idx)}
+                      className="border-rose-200 text-rose-700 hover:bg-rose-50"
                     >
-                        <option value="">Selecciona un producto</option>
-                        {productos.map((producto) => (
-                            <option key={producto.id} value={producto.id}>
-                                {producto.sku} - {producto.nombre}
-                            </option>
-                        ))}
-                    </select>
-                    {errores.productoId && (
-                        <p className="text-sm text-destructive">{errores.productoId}</p>
-                    )}
+                      <Trash2 className="size-4" />
+                    </Button>
+                  ) : null}
                 </div>
+              </div>
+            );
+          })}
+        </div>
 
-                <div className="space-y-2">
-                    <label htmlFor="cantidad" className="text-sm font-medium">
-                        Cantidad *
-                    </label>
-                    <input
-                        id="cantidad"
-                        type="number"
-                        min="1"
-                        step="1"
-                        value={datos.cantidad}
-                        onChange={(e) => actualizarCampo("cantidad", e.target.value)}
-                        className="w-full rounded-md border bg-background min-h-11 min-h-11 px-3 py-2 text-sm"
-                    />
-                    {errores.cantidad && (
-                        <p className="text-sm text-destructive">{errores.cantidad}</p>
-                    )}
-                </div>
+        <div className="flex items-center justify-between border-t border-slate-200 pt-4">
+          <p className="text-xs text-slate-500">
+            El pedido iniciará en{" "}
+            <span className="font-mono font-semibold text-slate-700">
+              PENDIENTE_DESPACHO
+            </span>
+            .
+          </p>
+          <div className="text-right">
+            <p className="text-xs text-slate-500">Total del pedido</p>
+            <p className="font-mono text-xl font-bold text-slate-900 tabular-nums">
+              ${montoTotal.toFixed(2)}
+            </p>
+          </div>
+        </div>
+      </section>
 
-                {productoSeleccionado && (
-                    <div className="rounded-md bg-muted p-4 space-y-2">
-                        <p className="text-sm">
-                            Precio unitario:{" "}
-                            <strong>{formatoPrecio(productoSeleccionado.precioVenta)}</strong>
-                        </p>
-                        <p className="text-sm">
-                            Total:{" "}
-                            <strong>
-                                {formatoPrecio(
-                                    productoSeleccionado.precioVenta *
-                                    (Number(datos.cantidad) || 0)
-                                )}
-                            </strong>
-                        </p>
-                    </div>
-                )}
-            </section>
+      {error ? (
+        <div
+          role="alert"
+          className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+        >
+          {error}
+        </div>
+      ) : null}
 
-            {error && (
-                <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
-                    {error}
-                </p>
-            )}
-
-            <div className="flex flex-wrap justify-end gap-3">
-                <Button className="min-h-11"
-                    type="button"
-                    variant="outline"
-                    onClick={() => router.push("/pedidos")}
-                >
-                    Cancelar
-                </Button>
-
-                <Button className="min-h-11" type="submit" disabled={guardando || productos.length === 0}>
-                    {guardando ? "Registrando..." : "Registrar pedido"}
-                </Button>
-            </div>
-        </form>
-    );
+      <div className="flex flex-wrap justify-end gap-3">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={isPending}
+          className="min-h-11"
+          onClick={() => router.push("/pedidos")}
+        >
+          Cancelar
+        </Button>
+        <Button
+          type="submit"
+          disabled={isPending || bodegas.length === 0 || productos.length === 0}
+          className="min-h-11 bg-slate-900 text-white hover:bg-slate-800"
+        >
+          {isPending ? "Registrando pedido..." : "Registrar pedido"}
+        </Button>
+      </div>
+    </form>
+  );
 }

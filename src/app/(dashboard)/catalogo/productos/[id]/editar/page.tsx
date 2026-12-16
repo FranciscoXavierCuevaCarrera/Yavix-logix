@@ -1,44 +1,75 @@
-
-import Link from "next/link";
-
-import { puedeHacer } from "@/lib/permissions";
-import { obtenerRolActual } from "@/lib/session";
-
+import { Rol } from "@prisma/client";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { requirePageAuth } from "@/lib/auth-guard";
+import { prisma } from "@/lib/prisma";
 import { EditarProductoClient } from "./editar-producto-client";
 
 interface EditarProductoPageProps {
   params: Promise<{ id: string }>;
 }
 
-export default async function EditarProductoPage({
-  params,
-}: EditarProductoPageProps) {
-  const rol = await obtenerRolActual();
-  const puedeEditarProductos =
-    rol !== null && puedeHacer(rol, "productos_editar");
+async function EditarProductoContent({ params }: EditarProductoPageProps) {
+  const [, { id }] = await Promise.all([
+    requirePageAuth([Rol.ADMIN, Rol.COMPRAS]),
+    params,
+  ]);
 
-  if (!puedeEditarProductos) {
-    return (
-      <main className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-xl space-y-4 rounded-lg border border-slate-200 bg-white p-6">
-          <h1 className="text-lg font-semibold text-slate-900">
-            Acceso restringido
-          </h1>
-          <p className="text-sm text-slate-600">
-            No tienes permisos para editar productos.
-          </p>
-          <Link
-            href="/catalogo/productos"
-            className="inline-block text-sm font-medium text-indigo-600 hover:underline"
-          >
-            Volver a productos
-          </Link>
-        </div>
-      </main>
-    );
+  const producto = await prisma.producto.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      sku: true,
+      nombre: true,
+      marca: true,
+      categoria: true,
+      requiereSerie: true,
+      mesesGarantiaCliente: true,
+      mesesGarantiaProveedor: true,
+      stockMinimo: true,
+      costoPromedio: true,
+      precioVenta: true,
+      activo: true,
+    },
+  });
+
+  if (!producto) {
+    notFound();
   }
 
-  const { id } = await params;
+  return (
+    <EditarProductoClient
+      id={producto.id}
+      initialData={{
+        id: producto.id,
+        sku: producto.sku,
+        nombre: producto.nombre,
+        marca: producto.marca,
+        categoria: producto.categoria,
+        requiereSerie: producto.requiereSerie,
+        mesesGarantiaCliente: producto.mesesGarantiaCliente,
+        mesesGarantiaProveedor: producto.mesesGarantiaProveedor,
+        stockMinimo: producto.stockMinimo,
+        costoPromedio: Number(producto.costoPromedio),
+        precioVenta: Number(producto.precioVenta),
+        activo: producto.activo,
+      }}
+    />
+  );
+}
 
-  return <EditarProductoClient id={id} />;
+export default function EditarProductoPage({
+  params,
+}: EditarProductoPageProps) {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-2xl rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
+          Cargando producto...
+        </div>
+      }
+    >
+      <EditarProductoContent params={params} />
+    </Suspense>
+  );
 }

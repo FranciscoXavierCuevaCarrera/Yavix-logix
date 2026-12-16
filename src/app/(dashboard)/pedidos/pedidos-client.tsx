@@ -1,211 +1,233 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import type { EstadoPedido } from "@prisma/client";
+import { ClipboardList, Eye, Plus, XCircle } from "lucide-react";
 import Link from "next/link";
-import {
-  obtenerPedidos,
-  cancelarPedido,
-  cambiarEstadoPedido,
-} from "@/lib/services/pedidos.service";
-import type { Pedido } from "@/types/pedido";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { cancelarPedidoVentaAction } from "@/actions/pedidos.actions";
+import { EstadoPedidoBadge } from "@/components/badges";
 import { DataTable, type Columna } from "@/components/shared/data_table";
-import { EstadoChip } from "@/components/shared/estado_chip";
-import { EstadoCarga } from "@/components/shared/estado_carga";
-import { EstadoError } from "@/components/shared/estado_error";
 import { EstadoVacio } from "@/components/shared/estado_vacio";
 import { Button } from "@/components/ui/button";
 
-function formatoFecha(fecha: string) {
-  return new Intl.DateTimeFormat("es-EC", {
-    dateStyle: "medium",
-  }).format(new Date(fecha));
+export interface PedidoVentaRow {
+  id: string;
+  codigo: string;
+  clienteNombre: string;
+  clienteDocumento: string;
+  bodegaCodigo: string;
+  bodegaNombre: string;
+  creadoPorNombre: string;
+  estado: EstadoPedido;
+  transportista: string | null;
+  guiaEnvio: string | null;
+  totalUnidades: number;
+  montoTotal: string;
+  createdAt: string;
+  fechaDespacho: string | null;
+  detalles: {
+    id: string;
+    sku: string;
+    nombre: string;
+    requiereSerie: boolean;
+    cantidad: number;
+  }[];
 }
 
-export default function PedidosClient() {
-  const [pedidos, setPedidos] = useState<Pedido[]>([]);
-  const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState("");
-  const [errorAccion, setErrorAccion] = useState("");
-  const [intento, setIntento] = useState(0);
+export default function PedidosClient({
+  pedidos,
+  canEdit,
+}: {
+  pedidos: PedidoVentaRow[];
+  canEdit: boolean;
+}) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [feedback, setFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
-  const cargarPedidos = useCallback(async (mostrarCarga = true) => {
-    try {
-      if (mostrarCarga) setCargando(true);
-      setError("");
-      const resultado = await obtenerPedidos();
-      setPedidos(resultado);
-    } catch {
-      setError("No se pudieron cargar los pedidos.");
-    } finally {
-      setCargando(false);
-    }
-  }, []);
+  const handleCancelar = (pedido: PedidoVentaRow) => {
+    if (!canEdit) return;
+    setFeedback(null);
 
-  useEffect(() => {
-    void cargarPedidos();
-  }, [cargarPedidos, intento]);
+    startTransition(async () => {
+      const res = await cancelarPedidoVentaAction({ pedidoId: pedido.id });
+      if (!res.ok) {
+        setFeedback({ type: "error", text: res.error });
+        return;
+      }
+      setFeedback({
+        type: "success",
+        text: res.message ?? `Pedido ${pedido.codigo} cancelado.`,
+      });
+      router.refresh();
+    });
+  };
 
-  async function manejarCancelacion(id: string) {
-    const confirmar = window.confirm(
-      "¿Estás seguro de que deseas cancelar este pedido?"
-    );
-
-    if (!confirmar) return;
-
-    try {
-      setErrorAccion("");
-      await cancelarPedido(id);
-      await cargarPedidos(false);
-    } catch (error) {
-      setErrorAccion(
-        error instanceof Error
-          ? error.message
-          : "No se pudo cancelar el pedido."
-      );
-    }
-  }
-
-  async function manejarPreparacion(id: string) {
-    try {
-      setErrorAccion("");
-      await cambiarEstadoPedido(id, "EN_PREPARACION");
-      await cargarPedidos(false);
-    } catch (error) {
-      setErrorAccion(
-        error instanceof Error
-          ? error.message
-          : "No se pudo preparar el pedido."
-      );
-    }
-  }
-
-  const columnas: Columna<Pedido>[] = [
+  const columnas: Columna<PedidoVentaRow>[] = [
     {
       clave: "codigo",
       titulo: "Código",
       esCodigo: true,
-      render: (pedido) => pedido.codigo,
+      render: (p) => p.codigo,
     },
     {
-      clave: "producto",
-      titulo: "Producto",
-      render: (pedido) => (
+      clave: "cliente",
+      titulo: "Cliente",
+      render: (p) => (
         <div>
-          <p>{pedido.productoNombre}</p>
+          <p className="font-medium text-slate-900">{p.clienteNombre}</p>
           <p className="font-mono text-xs text-slate-500 tabular-nums">
-            {pedido.productoSku}
+            Doc: {p.clienteDocumento}
           </p>
         </div>
       ),
     },
     {
-      clave: "cantidad",
-      titulo: "Cantidad",
-      alinearDerecha: true,
-      render: (pedido) => (
-        <span className="tabular-nums">{pedido.cantidad}</span>
+      clave: "bodega",
+      titulo: "Bodega",
+      render: (p) => (
+        <div>
+          <p className="font-mono text-xs font-semibold text-slate-800 tabular-nums">
+            {p.bodegaCodigo}
+          </p>
+          <p className="text-xs text-slate-500">{p.bodegaNombre}</p>
+        </div>
       ),
     },
     {
-      clave: "fecha",
-      titulo: "Fecha",
-      render: (pedido) => formatoFecha(pedido.fechaCreacion),
+      clave: "productos",
+      titulo: "Detalle SKUs",
+      render: (p) => (
+        <div className="space-y-0.5 text-xs">
+          {p.detalles.map((d) => (
+            <p key={d.id} className="font-mono text-slate-700 tabular-nums">
+              {d.sku} × {d.cantidad}
+            </p>
+          ))}
+        </div>
+      ),
+    },
+    {
+      clave: "monto",
+      titulo: "Total",
+      esCodigo: true,
+      alinearDerecha: true,
+      render: (p) => `$${p.montoTotal}`,
     },
     {
       clave: "estado",
       titulo: "Estado",
-      render: (pedido) => <EstadoChip estado={pedido.estado} />,
+      render: (p) => <EstadoPedidoBadge estado={p.estado} />,
     },
     {
-      clave: "acciones",
-      titulo: "Acciones",
-      render: (pedido) => (
-        <div className="flex flex-wrap gap-2">
-          {pedido.estado === "PENDIENTE_DESPACHO" && (
-            <Button
-              className="min-h-11"
-              onClick={() => manejarPreparacion(pedido.id)}
-            >
-              Preparar
-            </Button>
-          )}
-
-          {pedido.estado === "EN_PREPARACION" && (
-            <Link
-              href="/despachos"
-              className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90"
-            >
-              Ir a despachos
-            </Link>
-          )}
-
-          {(pedido.estado === "PENDIENTE_DESPACHO" ||
-            pedido.estado === "EN_PREPARACION") && (
-            <Button
-              variant="destructive"
-              className="min-h-11"
-              onClick={() => manejarCancelacion(pedido.id)}
-            >
-              Cancelar
-            </Button>
-          )}
-
-          {(pedido.estado === "DESPACHADO" ||
-            pedido.estado === "CANCELADO") && (
-            <span className="text-muted-foreground">—</span>
-          )}
-        </div>
-      ),
+      clave: "fecha",
+      titulo: "Creación",
+      esCodigo: true,
+      render: (p) => new Date(p.createdAt).toLocaleDateString("es-EC"),
     },
+    ...(canEdit
+      ? [
+          {
+            clave: "acciones",
+            titulo: "Acciones",
+            alinearDerecha: true,
+            render: (p: PedidoVentaRow) => {
+              const puedeCancelar =
+                p.estado === "PENDIENTE_DESPACHO" ||
+                p.estado === "EN_PREPARACION";
+
+              return puedeCancelar ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isPending}
+                  onClick={() => handleCancelar(p)}
+                  className="gap-1 border-rose-200 text-rose-700 hover:bg-rose-50"
+                >
+                  <XCircle className="size-3.5" />
+                  Cancelar
+                </Button>
+              ) : (
+                <span className="text-xs text-slate-400">—</span>
+              );
+            },
+          },
+        ]
+      : []),
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-7xl space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold">Pedidos</h1>
-          <p className="text-muted-foreground">
-            Consulta y administra los pedidos de venta.
+          <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-slate-500">
+            <ClipboardList className="size-4 text-slate-700" />
+            Pedidos Manuales y Reservas
+          </div>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+            Pedidos de Venta
+          </h1>
+          <p className="text-sm text-slate-600">
+            Validación de saldo vendible, reserva de accesorios y seguimiento de despacho.
           </p>
         </div>
 
-        <Link
-          href="/pedidos/nuevo"
-          className="inline-flex min-h-11 items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-sm hover:bg-primary/90"
-        >
-          Crear pedido
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {!canEdit ? (
+            <span className="inline-flex items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-medium text-indigo-800">
+              <Eye className="size-4" />
+              Modo solo lectura (GERENTE)
+            </span>
+          ) : (
+            <Link
+              href="/pedidos/nuevo"
+              className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800"
+            >
+              <Plus className="size-4" />
+              Nuevo pedido
+            </Link>
+          )}
+        </div>
       </div>
 
-      {errorAccion && (
-        <p
-          role="alert"
-          className="rounded-md bg-destructive/10 p-3 text-sm text-destructive"
+      {feedback ? (
+        <div
+          role={feedback.type === "error" ? "alert" : "status"}
+          className={
+            feedback.type === "error"
+              ? "rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+              : "rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+          }
         >
-          {errorAccion}
-        </p>
-      )}
+          {feedback.text}
+        </div>
+      ) : null}
 
-      {cargando ? (
-        <EstadoCarga mensaje="Cargando pedidos..." />
-      ) : error ? (
-        <EstadoError
-          mensaje={error}
-          onReintentar={() => setIntento((actual) => actual + 1)}
-        />
-      ) : pedidos.length === 0 ? (
+      {pedidos.length === 0 ? (
         <EstadoVacio
           titulo="No hay pedidos registrados"
-          descripcion="Cuando crees un pedido, aparecerá en este listado."
+          descripcion="Los pedidos creados en PostgreSQL aparecerán en este listado."
         />
       ) : (
         <DataTable
           columnas={columnas}
           datos={pedidos}
-          textoBusqueda={(pedido) =>
-            `${pedido.codigo} ${pedido.productoNombre} ${pedido.productoSku} ${pedido.estado}`
+          textoBusqueda={(p) =>
+            [
+              p.codigo,
+              p.clienteNombre,
+              p.clienteDocumento,
+              p.bodegaCodigo,
+              p.estado,
+              ...p.detalles.map((d) => d.sku),
+            ].join(" ")
           }
-          placeholderBusqueda="Buscar por código, producto o estado..."
+          placeholderBusqueda="Buscar por código PED, cliente, documento, SKU o estado..."
         />
       )}
     </div>

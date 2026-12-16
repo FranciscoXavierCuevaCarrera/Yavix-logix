@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, Package, RotateCcw, Save } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
@@ -21,21 +21,16 @@ import {
   productoFormSchema,
   toProductoFormValues,
   toProductoPayload,
-  type Producto,
+  type ProductoActionPayload,
+  type ProductoCatalogoFormData,
   type ProductoFormValues,
-  type ProductoInput,
 } from "./producto-schema";
 
 export interface ProductoFormProps {
-  /** Datos iniciales cuando el formulario se abre en modo edición. */
-  initialData?: Partial<Producto> | null;
-  /** Callback ejecutado con los datos validados y normalizados. */
-  onSubmit?: (data: ProductoInput) => Promise<void> | void;
-  /** Callback opcional para cancelar y volver a la vista anterior. */
+  initialData?: Partial<ProductoCatalogoFormData> | null;
+  onSubmit?: (data: ProductoActionPayload) => Promise<void> | void;
   onCancel?: () => void;
-  /** Etiqueta personalizada para el botón principal de envío. */
   submitLabel?: string;
-  /** Permite deshabilitar el formulario mientras se procesa una petición externa. */
   isLoading?: boolean;
 }
 
@@ -71,7 +66,6 @@ export function ProductoForm({
     if (lastSyncedKeyRef.current === initialKey) {
       return;
     }
-
     lastSyncedKeyRef.current = initialKey;
     reset(toProductoFormValues(initialData));
   }, [initialData, initialKey, reset]);
@@ -113,7 +107,7 @@ export function ProductoForm({
             </CardTitle>
             <CardDescription className="text-sm text-slate-500">
               {isEditing
-                ? "Actualiza la ficha técnica, parámetros de inventario y precio de venta del producto."
+                ? "Actualiza la ficha técnica, garantías, costo promedio y precio de venta (auditado en LogAuditoriaSistema)."
                 : "Completa los datos generales y parámetros operativos para incorporar un nuevo producto al catálogo."}
             </CardDescription>
           </div>
@@ -144,23 +138,16 @@ export function ProductoForm({
                 placeholder="CEL-SAM-S24-256"
                 disabled={busy}
                 aria-invalid={Boolean(errors.sku)}
-                aria-describedby={
-                  errors.sku ? "producto-sku-error" : "producto-sku-hint"
-                }
-                className="h-10 border-slate-200 bg-white font-mono text-sm tracking-wide tabular-nums focus-visible:border-indigo-600 focus-visible:ring-indigo-600/20"
+                className="h-10 border-slate-200 bg-white font-mono text-sm uppercase tracking-wide tabular-nums focus-visible:border-indigo-600 focus-visible:ring-indigo-600/20"
                 {...register("sku")}
               />
               {errors.sku ? (
-                <p
-                  id="producto-sku-error"
-                  role="alert"
-                  className="text-xs font-medium text-red-600"
-                >
+                <p role="alert" className="text-xs font-medium text-red-600">
                   {errors.sku.message}
                 </p>
               ) : (
-                <p id="producto-sku-hint" className="text-xs text-slate-500">
-                  Código único sin espacios.
+                <p className="text-xs text-slate-500">
+                  Mayúsculas, números y guiones sin espacios.
                 </p>
               )}
             </div>
@@ -177,18 +164,11 @@ export function ProductoForm({
                 placeholder="Ej. Smartphone Galaxy S24 256GB Negro"
                 disabled={busy}
                 aria-invalid={Boolean(errors.nombre)}
-                aria-describedby={
-                  errors.nombre ? "producto-nombre-error" : undefined
-                }
                 className="h-10 border-slate-200 bg-white text-sm focus-visible:border-indigo-600 focus-visible:ring-indigo-600/20"
                 {...register("nombre")}
               />
               {errors.nombre ? (
-                <p
-                  id="producto-nombre-error"
-                  role="alert"
-                  className="text-xs font-medium text-red-600"
-                >
+                <p role="alert" className="text-xs font-medium text-red-600">
                   {errors.nombre.message}
                 </p>
               ) : null}
@@ -208,18 +188,11 @@ export function ProductoForm({
                 placeholder="Ej. Samsung"
                 disabled={busy}
                 aria-invalid={Boolean(errors.marca)}
-                aria-describedby={
-                  errors.marca ? "producto-marca-error" : undefined
-                }
                 className="h-10 border-slate-200 bg-white text-sm focus-visible:border-indigo-600 focus-visible:ring-indigo-600/20"
                 {...register("marca")}
               />
               {errors.marca ? (
-                <p
-                  id="producto-marca-error"
-                  role="alert"
-                  className="text-xs font-medium text-red-600"
-                >
+                <p role="alert" className="text-xs font-medium text-red-600">
                   {errors.marca.message}
                 </p>
               ) : null}
@@ -237,18 +210,11 @@ export function ProductoForm({
                 placeholder="Ej. Celulares"
                 disabled={busy}
                 aria-invalid={Boolean(errors.categoria)}
-                aria-describedby={
-                  errors.categoria ? "producto-categoria-error" : undefined
-                }
                 className="h-10 border-slate-200 bg-white text-sm focus-visible:border-indigo-600 focus-visible:ring-indigo-600/20"
                 {...register("categoria")}
               />
               {errors.categoria ? (
-                <p
-                  id="producto-categoria-error"
-                  role="alert"
-                  className="text-xs font-medium text-red-600"
-                >
+                <p role="alert" className="text-xs font-medium text-red-600">
                   {errors.categoria.message}
                 </p>
               ) : null}
@@ -257,32 +223,45 @@ export function ProductoForm({
 
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
             <div className="space-y-1.5">
-              <Label htmlFor="producto-meses-garantia" className="text-slate-700">
-                Meses de garantía <span className="text-red-600">*</span>
+              <Label htmlFor="producto-garantia-cli" className="text-slate-700">
+                Garantía cliente (meses) <span className="text-red-600">*</span>
               </Label>
               <Input
-                id="producto-meses-garantia"
+                id="producto-garantia-cli"
                 type="number"
                 min={0}
                 step={1}
                 inputMode="numeric"
                 disabled={busy}
-                aria-invalid={Boolean(errors.mesesGarantia)}
-                aria-describedby={
-                  errors.mesesGarantia
-                    ? "producto-meses-garantia-error"
-                    : undefined
-                }
-                className="h-10 border-slate-200 bg-white text-sm tabular-nums focus-visible:border-indigo-600 focus-visible:ring-indigo-600/20"
-                {...register("mesesGarantia", { valueAsNumber: true })}
+                aria-invalid={Boolean(errors.mesesGarantiaCliente)}
+                className="h-10 border-slate-200 bg-white font-mono text-sm tabular-nums focus-visible:border-indigo-600 focus-visible:ring-indigo-600/20"
+                {...register("mesesGarantiaCliente", { valueAsNumber: true })}
               />
-              {errors.mesesGarantia ? (
-                <p
-                  id="producto-meses-garantia-error"
-                  role="alert"
-                  className="text-xs font-medium text-red-600"
-                >
-                  {errors.mesesGarantia.message}
+              {errors.mesesGarantiaCliente ? (
+                <p role="alert" className="text-xs font-medium text-red-600">
+                  {errors.mesesGarantiaCliente.message}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="producto-garantia-prov" className="text-slate-700">
+                Garantía proveedor (meses) <span className="text-red-600">*</span>
+              </Label>
+              <Input
+                id="producto-garantia-prov"
+                type="number"
+                min={0}
+                step={1}
+                inputMode="numeric"
+                disabled={busy}
+                aria-invalid={Boolean(errors.mesesGarantiaProveedor)}
+                className="h-10 border-slate-200 bg-white font-mono text-sm tabular-nums focus-visible:border-indigo-600 focus-visible:ring-indigo-600/20"
+                {...register("mesesGarantiaProveedor", { valueAsNumber: true })}
+              />
+              {errors.mesesGarantiaProveedor ? (
+                <p role="alert" className="text-xs font-medium text-red-600">
+                  {errors.mesesGarantiaProveedor.message}
                 </p>
               ) : null}
             </div>
@@ -299,19 +278,36 @@ export function ProductoForm({
                 inputMode="numeric"
                 disabled={busy}
                 aria-invalid={Boolean(errors.stockMinimo)}
-                aria-describedby={
-                  errors.stockMinimo ? "producto-stock-minimo-error" : undefined
-                }
-                className="h-10 border-slate-200 bg-white text-sm tabular-nums focus-visible:border-indigo-600 focus-visible:ring-indigo-600/20"
+                className="h-10 border-slate-200 bg-white font-mono text-sm tabular-nums focus-visible:border-indigo-600 focus-visible:ring-indigo-600/20"
                 {...register("stockMinimo", { valueAsNumber: true })}
               />
               {errors.stockMinimo ? (
-                <p
-                  id="producto-stock-minimo-error"
-                  role="alert"
-                  className="text-xs font-medium text-red-600"
-                >
+                <p role="alert" className="text-xs font-medium text-red-600">
                   {errors.stockMinimo.message}
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="producto-costo-promedio" className="text-slate-700">
+                Costo promedio (USD) <span className="text-red-600">*</span>
+              </Label>
+              <Input
+                id="producto-costo-promedio"
+                type="number"
+                min={0}
+                step="0.01"
+                inputMode="decimal"
+                disabled={busy}
+                aria-invalid={Boolean(errors.costoPromedio)}
+                className="h-10 border-slate-200 bg-white font-mono text-sm tabular-nums focus-visible:border-indigo-600 focus-visible:ring-indigo-600/20"
+                {...register("costoPromedio", { valueAsNumber: true })}
+              />
+              {errors.costoPromedio ? (
+                <p role="alert" className="text-xs font-medium text-red-600">
+                  {errors.costoPromedio.message}
                 </p>
               ) : null}
             </div>
@@ -328,18 +324,11 @@ export function ProductoForm({
                 inputMode="decimal"
                 disabled={busy}
                 aria-invalid={Boolean(errors.precioVenta)}
-                aria-describedby={
-                  errors.precioVenta ? "producto-precio-venta-error" : undefined
-                }
-                className="h-10 border-slate-200 bg-white text-sm tabular-nums focus-visible:border-indigo-600 focus-visible:ring-indigo-600/20"
+                className="h-10 border-slate-200 bg-white font-mono text-sm tabular-nums focus-visible:border-indigo-600 focus-visible:ring-indigo-600/20"
                 {...register("precioVenta", { valueAsNumber: true })}
               />
               {errors.precioVenta ? (
-                <p
-                  id="producto-precio-venta-error"
-                  role="alert"
-                  className="text-xs font-medium text-red-600"
-                >
+                <p role="alert" className="text-xs font-medium text-red-600">
                   {errors.precioVenta.message}
                 </p>
               ) : null}
@@ -347,87 +336,47 @@ export function ProductoForm({
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="producto-requiere-serie"
-                className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 bg-slate-50/50 p-3.5 transition-colors hover:bg-slate-50 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60"
-              >
-                <input
-                  id="producto-requiere-serie"
-                  type="checkbox"
-                  disabled={busy}
-                  aria-invalid={Boolean(errors.requiereSerie)}
-                  aria-describedby={
-                    errors.requiereSerie
-                      ? "producto-requiere-serie-error"
-                      : "producto-requiere-serie-hint"
-                  }
-                  className="mt-0.5 size-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600/20"
-                  {...register("requiereSerie")}
-                />
-                <div className="space-y-0.5">
-                  <span className="block text-sm font-medium text-slate-800">
-                    Requiere serie
-                  </span>
-                  <span
-                    id="producto-requiere-serie-hint"
-                    className="block text-xs text-slate-500"
-                  >
-                    Control individual por número de serie o IMEI.
-                  </span>
-                </div>
-              </label>
-              {errors.requiereSerie ? (
-                <p
-                  id="producto-requiere-serie-error"
-                  role="alert"
-                  className="text-xs font-medium text-red-600"
-                >
-                  {errors.requiereSerie.message}
-                </p>
-              ) : null}
-            </div>
+            <label
+              htmlFor="producto-requiere-serie"
+              className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 bg-slate-50/50 p-3.5 transition-colors hover:bg-slate-50 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60"
+            >
+              <input
+                id="producto-requiere-serie"
+                type="checkbox"
+                disabled={busy}
+                className="mt-0.5 size-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600/20"
+                {...register("requiereSerie")}
+              />
+              <div className="space-y-0.5">
+                <span className="block text-sm font-medium text-slate-800">
+                  Requiere serie
+                </span>
+                <span className="block text-xs text-slate-500">
+                  Control individual por número de serie o IMEI.
+                </span>
+              </div>
+            </label>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="producto-activo"
-                className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 bg-slate-50/50 p-3.5 transition-colors hover:bg-slate-50 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60"
-              >
-                <input
-                  id="producto-activo"
-                  type="checkbox"
-                  disabled={busy}
-                  aria-invalid={Boolean(errors.activo)}
-                  aria-describedby={
-                    errors.activo
-                      ? "producto-activo-error"
-                      : "producto-activo-hint"
-                  }
-                  className="mt-0.5 size-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600/20"
-                  {...register("activo")}
-                />
-                <div className="space-y-0.5">
-                  <span className="block text-sm font-medium text-slate-800">
-                    Activo
-                  </span>
-                  <span
-                    id="producto-activo-hint"
-                    className="block text-xs text-slate-500"
-                  >
-                    Habilitado para compras, inventario y pedidos.
-                  </span>
-                </div>
-              </label>
-              {errors.activo ? (
-                <p
-                  id="producto-activo-error"
-                  role="alert"
-                  className="text-xs font-medium text-red-600"
-                >
-                  {errors.activo.message}
-                </p>
-              ) : null}
-            </div>
+            <label
+              htmlFor="producto-activo"
+              className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 bg-slate-50/50 p-3.5 transition-colors hover:bg-slate-50 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60"
+            >
+              <input
+                id="producto-activo"
+                type="checkbox"
+                disabled={busy}
+                className="mt-0.5 size-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-600/20"
+                {...register("activo")}
+              />
+              <div className="space-y-0.5">
+                <span className="block text-sm font-medium text-slate-800">
+                  Activo
+                </span>
+                <span className="block text-xs text-slate-500">
+                  Habilitado para compras, inventario y pedidos.
+                </span>
+              </div>
+            </label>
           </div>
         </CardContent>
 
@@ -463,10 +412,7 @@ export function ProductoForm({
             >
               {busy ? (
                 <>
-                  <Loader2
-                    className="size-4 animate-spin"
-                    aria-hidden="true"
-                  />
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
                   Guardando...
                 </>
               ) : (

@@ -1,44 +1,52 @@
-
-import Link from "next/link";
-
-import { puedeHacer } from "@/lib/permissions";
-import { obtenerRolActual } from "@/lib/session";
-
+import { Rol } from "@prisma/client";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { requirePageAuth } from "@/lib/auth-guard";
+import { prisma } from "@/lib/prisma";
 import { EditarProveedorClient } from "./editar-proveedor-client";
 
 interface EditarProveedorPageProps {
   params: Promise<{ id: string }>;
 }
 
-export default async function EditarProveedorPage({
-  params,
-}: EditarProveedorPageProps) {
-  const rol = await obtenerRolActual();
-  const puedeGestionarProveedores =
-    rol !== null && puedeHacer(rol, "proveedores_gestionar");
+async function EditarProveedorContent({ params }: EditarProveedorPageProps) {
+  const [, { id }] = await Promise.all([
+    requirePageAuth([Rol.ADMIN, Rol.COMPRAS]),
+    params,
+  ]);
 
-  if (!puedeGestionarProveedores) {
-    return (
-      <main className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6 lg:px-8">
-        <div className="mx-auto max-w-xl space-y-4 rounded-lg border border-slate-200 bg-white p-6">
-          <h1 className="text-lg font-semibold text-slate-900">
-            Acceso restringido
-          </h1>
-          <p className="text-sm text-slate-600">
-            No tienes permisos para editar proveedores.
-          </p>
-          <Link
-            href="/catalogo/proveedores"
-            className="inline-block text-sm font-medium text-indigo-600 hover:underline"
-          >
-            Volver a proveedores
-          </Link>
-        </div>
-      </main>
-    );
+  const proveedor = await prisma.proveedor.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      ruc: true,
+      razonSocial: true,
+      contacto: true,
+      email: true,
+      telefono: true,
+      activo: true,
+    },
+  });
+
+  if (!proveedor) {
+    notFound();
   }
 
-  const { id } = await params;
+  return <EditarProveedorClient id={proveedor.id} initialData={proveedor} />;
+}
 
-  return <EditarProveedorClient id={id} />;
+export default function EditarProveedorPage({
+  params,
+}: EditarProveedorPageProps) {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-2xl rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
+          Cargando proveedor...
+        </div>
+      }
+    >
+      <EditarProveedorContent params={params} />
+    </Suspense>
+  );
 }

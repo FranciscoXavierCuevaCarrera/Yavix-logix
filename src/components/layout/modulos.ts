@@ -7,22 +7,14 @@ import {
   Package,
   PackageCheck,
   RotateCcw,
+  ScrollText,
   Settings,
   ShoppingCart,
   Truck,
 } from "lucide-react";
+import type { Modulo as ModuloPermiso } from "@/lib/permissions";
 
-export type ModuloId =
-  | "catalogo"
-  | "inventario"
-  | "compras"
-  | "recepcion"
-  | "traslados"
-  | "pedidos"
-  | "despachos"
-  | "rma"
-  | "reportes"
-  | "admin";
+export type ModuloId = ModuloPermiso;
 
 export type Modulo = {
   id: ModuloId;
@@ -76,7 +68,7 @@ export const MODULOS: Modulo[] = [
   },
   {
     id: "rma",
-    etiqueta: "RMA",
+    etiqueta: "Postventa RMA",
     href: "/rma",
     icono: RotateCcw,
   },
@@ -91,5 +83,11 @@ export const MODULOS: Modulo[] = [
     etiqueta: "Admin",
     href: "/admin",
     icono: Settings,
+  },
+  {
+    id: "auditoria",
+    etiqueta: "Auditoría",
+    href: "/admin/auditoria",
+    icono: ScrollText,
   },
 ];

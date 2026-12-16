@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { z } from "zod";
+import { authConfig } from "@/auth.config";
 import { prisma } from "@/lib/prisma";
 
 const loginSchema = z.object({
@@ -10,13 +11,7 @@ const loginSchema = z.object({
 });
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  session: {
-    strategy: "jwt",
-    maxAge: 8 * 60 * 60, // 8 horas máximas de sesión
-  },
-  pages: {
-    signIn: "/login",
-  },
+  ...authConfig,
   providers: [
     Credentials({
       name: "Credenciales",
@@ -72,25 +67,4 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       },
     }),
   ],
-  callbacks: {
-    jwt({ token, user }) {
-      if (user) {
-        token.id = user.id;
-        token.nombre = user.nombre;
-        token.rol = user.rol;
-        token.bodegaId = user.bodegaId;
-      }
-      return token;
-    },
-    session({ session, token }) {
-      if (session.user) {
-        session.user.id = token.id;
-        session.user.nombre = token.nombre;
-        session.user.name = token.nombre;
-        session.user.rol = token.rol;
-        session.user.bodegaId = token.bodegaId;
-      }
-      return session;
-    },
-  },
 });

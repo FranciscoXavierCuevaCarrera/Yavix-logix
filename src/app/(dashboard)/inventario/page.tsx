@@ -1,284 +1,214 @@
-﻿"use client";
-
-import { useEffect, useState } from "react";
-
-import { DataTable, type Columna } from "@/components/shared/data_table";
-import { EstadoCarga } from "@/components/shared/estado_carga";
-import { EstadoChip } from "@/components/shared/estado_chip";
-import { EstadoError } from "@/components/shared/estado_error";
-import { EstadoVacio } from "@/components/shared/estado_vacio";
-
-import {
-  obtenerStockAccesorios,
-  obtenerUnidades,
-} from "@/lib/services/inventario.service";
-import {
-  obtenerProductos,
-  obtenerProductosSinCostos,
-} from "@/lib/services/productos.service";
-
-import { bodegasMock } from "@/types/bodega";
-import type { StockAccesorio, UnidadFisica } from "@/types/unidad-fisica";
-import type { Producto, ProductoSinCostos } from "@/types/producto";
-
-import { useRol } from "@/lib/rol-context";
+import { Rol } from "@prisma/client";
+import { Suspense } from "react";
+import { requirePageAuth } from "@/lib/auth-guard";
 import { puedeVerCostos } from "@/lib/permissions";
+import { prisma } from "@/lib/prisma";
+import InventarioClient, {
+  type InventarioAccesorioRow,
+  type InventarioMovimientoAccesorioRow,
+  type InventarioMovimientoUnidadRow,
+  type InventarioUnidadRow,
+} from "./inventario-client";
 
-type ProductoInventario = Producto | ProductoSinCostos;
+async function InventarioContent() {
+  const user = await requirePageAuth();
+  const canViewCosts = puedeVerCostos(user.rol);
+  const canAdjust = user.rol === Rol.GERENTE || user.rol === Rol.ADMIN;
 
-export default function InventarioPage() {
-  const rol = useRol();
-  const mostrarCostos = puedeVerCostos(rol);
+  const bodegaFilter =
+    user.rol === Rol.OPERADOR && user.bodegaId
+      ? { bodegaId: user.bodegaId }
+      : {};
 
-  const [unidades, setUnidades] = useState<UnidadFisica[]>([]);
-  const [stockAccesorios, setStockAccesorios] = useState<StockAccesorio[]>([]);
-  const [productos, setProductos] = useState<ProductoInventario[]>([]);
-  const [cargando, setCargando] = useState(true);
-  const [error, setError] = useState("");
-  const [intento, setIntento] = useState(0);
-
-  useEffect(() => {
-    let activo = true;
-
-    async function cargarDatos() {
-      try {
-        setCargando(true);
-        setError("");
-
-        const [unidadesObtenidas, accesoriosObtenidos, productosObtenidos] =
-          await Promise.all([
-            obtenerUnidades(),
-            obtenerStockAccesorios(),
-            mostrarCostos ? obtenerProductos() : obtenerProductosSinCostos(),
-          ]);
-
-        if (activo) {
-          setUnidades(unidadesObtenidas);
-          setStockAccesorios(accesoriosObtenidos);
-          setProductos(productosObtenidos);
-        }
-      } catch {
-        if (activo) {
-          setError("No se pudo cargar el inventario.");
-        }
-      } finally {
-        if (activo) {
-          setCargando(false);
-        }
-      }
-    }
-
-    void cargarDatos();
-
-    return () => {
-      activo = false;
-    };
-  }, [mostrarCostos, intento]);
-
-  const columnas: Columna<UnidadFisica>[] = [
-    {
-      clave: "serie",
-      titulo: "Número de serie",
-      esCodigo: true,
-      render: (unidad) => unidad.numeroSerie,
-    },
-    {
-      clave: "producto",
-      titulo: "Producto",
-      render: (unidad) =>
-        productos.find((p) => p.id === unidad.productoId)?.nombre ??
-        unidad.productoId,
-    },
-    {
-      clave: "imei",
-      titulo: "IMEI",
-      esCodigo: true,
-      render: (unidad) => unidad.imei ?? "—",
-    },
-    {
-      clave: "bodega",
-      titulo: "Bodega",
-      render: (unidad) =>
-        bodegasMock.find((b) => b.id === unidad.bodegaId)?.nombre ??
-        unidad.bodegaId,
-    },
-    {
-      clave: "estado",
-      titulo: "Estado",
-      render: (unidad) => <EstadoChip estado={unidad.estado} />,
-    },
-    ...(mostrarCostos
-      ? [
-          {
-            clave: "costo",
-            titulo: "Costo",
-            alinearDerecha: true,
-            render: (unidad: UnidadFisica) =>
-              unidad.costoAdquisicion !== undefined
-                ? unidad.costoAdquisicion.toLocaleString("es-EC", {
-                    style: "currency",
-                    currency: "USD",
-                  })
-                : "—",
+  const [rawUnidades, rawAccesorios, rawMovUnidades, rawMovAccesorios] =
+    await Promise.all([
+      prisma.unidadFisica.findMany({
+        where: bodegaFilter,
+        orderBy: [{ updatedAt: "desc" }],
+        take: 300,
+        select: {
+          id: true,
+          numeroSerie: true,
+          imei1: true,
+          imei2: true,
+          estado: true,
+          costoAdquisicion: canViewCosts,
+          fechaIngreso: true,
+          producto: {
+            select: { sku: true, nombre: true, marca: true },
           },
-        ]
-      : []),
-  ];
+          bodega: {
+            select: { codigo: true, nombre: true },
+          },
+          ubicacion: {
+            select: { codigo: true },
+          },
+        },
+      }),
+      prisma.stockAccesorio.findMany({
+        where: bodegaFilter,
+        orderBy: [
+          { bodega: { codigo: "asc" } },
+          { producto: { sku: "asc" } },
+        ],
+        select: {
+          id: true,
+          cantidadDisponible: true,
+          cantidadReservada: true,
+          updatedAt: true,
+          producto: {
+            select: {
+              sku: true,
+              nombre: true,
+              marca: true,
+              stockMinimo: true,
+              costoPromedio: canViewCosts,
+            },
+          },
+          bodega: {
+            select: { codigo: true, nombre: true },
+          },
+        },
+      }),
+      prisma.historialMovimiento.findMany({
+        where:
+          user.rol === Rol.OPERADOR && user.bodegaId
+            ? { unidadFisica: { bodegaId: user.bodegaId } }
+            : undefined,
+        orderBy: { createdAt: "desc" },
+        take: 40,
+        select: {
+          id: true,
+          accion: true,
+          estadoAnterior: true,
+          estadoNuevo: true,
+          referencia: true,
+          notas: true,
+          createdAt: true,
+          unidadFisica: {
+            select: {
+              numeroSerie: true,
+              producto: { select: { sku: true } },
+            },
+          },
+          usuario: {
+            select: { nombre: true },
+          },
+        },
+      }),
+      prisma.movimientoAccesorio.findMany({
+        where:
+          user.rol === Rol.OPERADOR && user.bodegaId
+            ? { stockAccesorio: { bodegaId: user.bodegaId } }
+            : undefined,
+        orderBy: { createdAt: "desc" },
+        take: 40,
+        select: {
+          id: true,
+          accion: true,
+          cantidad: true,
+          saldoResultante: true,
+          referencia: true,
+          notas: true,
+          createdAt: true,
+          stockAccesorio: {
+            select: {
+              bodega: { select: { codigo: true } },
+              producto: { select: { sku: true, nombre: true } },
+            },
+          },
+          usuario: {
+            select: { nombre: true },
+          },
+        },
+      }),
+    ]);
 
-  const columnasAccesorios: Columna<StockAccesorio>[] = [
-    {
-      clave: "producto",
-      titulo: "Producto",
-      render: (item) =>
-        productos.find((p) => p.id === item.productoId)?.nombre ??
-        item.productoId,
-    },
-    {
-      clave: "sku",
-      titulo: "SKU",
-      esCodigo: true,
-      render: (item) =>
-        productos.find((p) => p.id === item.productoId)?.sku ?? "—",
-    },
-    {
-      clave: "bodega",
-      titulo: "Bodega",
-      render: (item) =>
-        bodegasMock.find((b) => b.id === item.bodegaId)?.nombre ??
-        item.bodegaId,
-    },
-    {
-      clave: "cantidadDisponible",
-      titulo: "Cantidad disponible",
-      alinearDerecha: true,
-      render: (item) => item.cantidadDisponible,
-    },
-    {
-      clave: "cantidadReservada",
-      titulo: "Cantidad reservada",
-      alinearDerecha: true,
-      render: (item) => item.cantidadReservada,
-    },
-  ];
+  const unidades: InventarioUnidadRow[] = rawUnidades.map((u) => ({
+    id: u.id,
+    numeroSerie: u.numeroSerie,
+    imei1: u.imei1,
+    imei2: u.imei2,
+    estado: u.estado,
+    sku: u.producto.sku,
+    productoNombre: u.producto.nombre,
+    marca: u.producto.marca,
+    bodegaCodigo: u.bodega.codigo,
+    bodegaNombre: u.bodega.nombre,
+    ubicacionCodigo: u.ubicacion?.codigo ?? null,
+    fechaIngreso: u.fechaIngreso.toISOString(),
+    ...(canViewCosts && u.costoAdquisicion
+      ? { costoAdquisicion: u.costoAdquisicion.toFixed(2) }
+      : {}),
+  }));
+
+  const accesorios: InventarioAccesorioRow[] = rawAccesorios.map((a) => ({
+    id: a.id,
+    sku: a.producto.sku,
+    productoNombre: a.producto.nombre,
+    marca: a.producto.marca,
+    bodegaCodigo: a.bodega.codigo,
+    bodegaNombre: a.bodega.nombre,
+    cantidadDisponible: a.cantidadDisponible,
+    cantidadReservada: a.cantidadReservada,
+    stockMinimo: a.producto.stockMinimo,
+    ...(canViewCosts && a.producto.costoPromedio
+      ? { costoPromedio: a.producto.costoPromedio.toFixed(2) }
+      : {}),
+  }));
+
+  const movimientosUnidades: InventarioMovimientoUnidadRow[] =
+    rawMovUnidades.map((m) => ({
+      id: m.id,
+      numeroSerie: m.unidadFisica.numeroSerie,
+      sku: m.unidadFisica.producto.sku,
+      accion: m.accion,
+      estadoAnterior: m.estadoAnterior,
+      estadoNuevo: m.estadoNuevo,
+      referencia: m.referencia,
+      notas: m.notas,
+      usuarioNombre: m.usuario.nombre,
+      createdAt: m.createdAt.toISOString(),
+    }));
+
+  const movimientosAccesorios: InventarioMovimientoAccesorioRow[] =
+    rawMovAccesorios.map((m) => ({
+      id: m.id,
+      sku: m.stockAccesorio.producto.sku,
+      productoNombre: m.stockAccesorio.producto.nombre,
+      bodegaCodigo: m.stockAccesorio.bodega.codigo,
+      accion: m.accion,
+      cantidad: m.cantidad,
+      saldoResultante: m.saldoResultante,
+      referencia: m.referencia,
+      notas: m.notas,
+      usuarioNombre: m.usuario.nombre,
+      createdAt: m.createdAt.toISOString(),
+    }));
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-slate-900">
-          Inventario
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Consulta las unidades físicas registradas, su estado actual y el
-          stock de accesorios sin serie.
-        </p>
-      </div>
-
-      {cargando ? (
-        <EstadoCarga mensaje="Cargando inventario..." />
-      ) : error ? (
-        <EstadoError
-          mensaje={error}
-          onReintentar={() => setIntento((actual) => actual + 1)}
-        />
-      ) : (
-        <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div className="rounded-lg border bg-white p-4">
-              <p className="text-sm text-slate-500">Total de unidades</p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums">
-                {unidades.length}
-              </p>
-            </div>
-
-            <div className="rounded-lg border bg-white p-4">
-              <p className="text-sm text-slate-500">Disponibles</p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums">
-                {unidades.filter((u) => u.estado === "DISPONIBLE").length}
-              </p>
-            </div>
-
-            <div className="rounded-lg border bg-white p-4">
-              <p className="text-sm text-slate-500">En tránsito</p>
-              <p className="mt-1 text-2xl font-semibold tabular-nums">
-                {unidades.filter((u) => u.estado === "EN_TRANSITO").length}
-              </p>
-            </div>
-          </div>
-
-          <section className="space-y-3">
-            <h2 className="text-lg font-semibold text-slate-900">
-              Unidades físicas
-            </h2>
-
-            {unidades.length === 0 ? (
-              <EstadoVacio
-                titulo="No hay unidades en el inventario"
-                descripcion="Las unidades recibidas aparecerán en este listado."
-              />
-            ) : (
-              <DataTable
-                columnas={columnas}
-                datos={unidades}
-                textoBusqueda={(unidad) => {
-                  const producto = productos.find(
-                    (p) => p.id === unidad.productoId
-                  );
-                  const bodega = bodegasMock.find(
-                    (b) => b.id === unidad.bodegaId
-                  );
-
-                  return [
-                    unidad.numeroSerie,
-                    unidad.imei ?? "",
-                    producto?.nombre ?? "",
-                    producto?.sku ?? "",
-                    bodega?.nombre ?? "",
-                    bodega?.codigo ?? "",
-                    unidad.estado.replaceAll("_", " "),
-                  ].join(" ");
-                }}
-                placeholderBusqueda="Buscar por serie, IMEI, SKU, producto o bodega..."
-              />
-            )}
-          </section>
-
-          <section className="space-y-3">
-            <div>
-              <h2 className="text-lg font-semibold text-slate-900">
-                Stock de accesorios
-              </h2>
-              <p className="text-sm text-slate-600">
-                Existencias por bodega para productos sin número de serie.
-              </p>
-            </div>
-
-            {stockAccesorios.length === 0 ? (
-              <EstadoVacio
-                titulo="No hay stock de accesorios registrado"
-                descripcion="No se encontraron existencias de accesorios para mostrar."
-              />
-            ) : (
-              <DataTable
-                columnas={columnasAccesorios}
-                datos={stockAccesorios}
-                textoBusqueda={(item) => {
-                  const producto = productos.find(
-                    (p) => p.id === item.productoId
-                  );
-
-                  return [
-                    producto?.nombre ?? "",
-                    producto?.sku ?? "",
-                    item.bodegaId,
-                  ].join(" ");
-                }}
-                placeholderBusqueda="Buscar por nombre, SKU o bodega..."
-              />
-            )}
-          </section>
-        </>
-      )}
-    </div>
+    <InventarioClient
+      unidades={unidades}
+      accesorios={accesorios}
+      movimientosUnidades={movimientosUnidades}
+      movimientosAccesorios={movimientosAccesorios}
+      canViewCosts={canViewCosts}
+      canAdjust={canAdjust}
+      bodegaAsignadaCodigo={user.bodegaCodigo}
+    />
   );
 }
 
+export default function InventarioPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-7xl rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">
+          Cargando inventario y trazabilidad...
+        </div>
+      }
+    >
+      <InventarioContent />
+    </Suspense>
+  );
+}

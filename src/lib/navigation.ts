@@ -72,7 +72,7 @@ export const NAV_ITEMS: readonly NavItemConfig[] = [
     roles: [Rol.ADMIN, Rol.OPERADOR],
   },
   {
-    href: "/postventa",
+    href: "/rma",
     label: "Postventa RMA",
     description: "Garantías y retorno a proveedor",
     icon: "postventa",

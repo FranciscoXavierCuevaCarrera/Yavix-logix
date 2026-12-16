@@ -1,6 +1,10 @@
 "use client";
 
 import {
+  type ComprasOrdenRow,
+  OrdersPanel,
+} from "@/components/compras/orders-panel";
+import {
   type ComprasProductoRow,
   ProductsPanel,
 } from "@/components/compras/products-panel";
@@ -11,19 +15,24 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 interface ComprasTabsProps {
+  ordenes: ComprasOrdenRow[];
   productos: ComprasProductoRow[];
   proveedores: ComprasProveedorRow[];
   canEdit: boolean;
 }
 
 export function ComprasTabs({
+  ordenes,
   productos,
   proveedores,
   canEdit,
 }: ComprasTabsProps) {
   return (
-    <Tabs defaultValue="productos" className="space-y-6">
+    <Tabs defaultValue="ordenes" className="space-y-6">
       <TabsList>
+        <TabsTrigger value="ordenes">
+          Órdenes de Compra ({ordenes.length})
+        </TabsTrigger>
         <TabsTrigger value="productos">
           Catálogo de Productos ({productos.length})
         </TabsTrigger>
@@ -31,6 +40,10 @@ export function ComprasTabs({
           Proveedores ({proveedores.length})
         </TabsTrigger>
       </TabsList>
+
+      <TabsContent value="ordenes">
+        <OrdersPanel ordenes={ordenes} canEdit={canEdit} />
+      </TabsContent>
 
       <TabsContent value="productos">
         <ProductsPanel productos={productos} canEdit={canEdit} />

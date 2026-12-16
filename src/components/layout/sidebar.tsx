@@ -1,20 +1,38 @@
 "use client";
 
+import { LogOut, Warehouse } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogOut } from "lucide-react";
-import { cerrarSesion } from "@/app/(auth)/login/actions";
+import { logoutAction } from "@/actions/auth.actions";
+import { RolBadge } from "@/components/badges";
 import { MODULOS } from "@/components/layout/modulos";
-import { modulosPermitidos, type Rol } from "@/lib/permissions";
+import type { AuthenticatedUser } from "@/lib/auth-guard";
+import { modulosPermitidos } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 
-export function Sidebar({ rol }: { rol: Rol }) {
+export function Sidebar({ user }: { user: AuthenticatedUser }) {
   const pathname = usePathname();
-  const permitidos = modulosPermitidos(rol);
+  const permitidos = modulosPermitidos(user.rol);
 
-  const modulosVisibles = MODULOS.filter((modulo) =>
-    permitidos.includes(modulo.id)
-  );
+  const modulosVisibles = MODULOS.filter((modulo) => {
+    if (!permitidos.includes(modulo.id)) {
+      return false;
+    }
+    // ADMIN ya cuenta con la pestaña de Auditoría en /admin y acceso directo a /admin/auditoria;
+    // mostramos Auditoría en barra lateral también para GERENTE y ADMIN.
+    return true;
+  });
+
+  const isActive = (href: string): boolean => {
+    if (href === "/admin") {
+      return (
+        pathname === "/admin" ||
+        (pathname.startsWith("/admin/") &&
+          !pathname.startsWith("/admin/auditoria"))
+      );
+    }
+    return pathname === href || pathname.startsWith(`${href}/`);
+  };
 
   return (
     <aside className="fixed inset-y-0 left-0 z-30 flex w-64 flex-col border-r border-slate-200 bg-white">
@@ -29,11 +47,13 @@ export function Sidebar({ rol }: { rol: Rol }) {
         </Link>
       </div>
 
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+      <nav
+        className="flex-1 space-y-1 overflow-y-auto px-3 py-4"
+        aria-label="Navegación principal"
+      >
         {modulosVisibles.map((modulo) => {
           const Icono = modulo.icono;
-          const activo =
-  pathname === modulo.href || pathname.startsWith(`${modulo.href}/`);
+          const activo = isActive(modulo.href);
 
           return (
             <Link
@@ -54,8 +74,23 @@ export function Sidebar({ rol }: { rol: Rol }) {
       </nav>
 
       <div className="border-t border-slate-200 p-3">
-        <p className="px-3 pb-2 text-xs text-slate-500">Rol: {rol}</p>
-        <form action={cerrarSesion}>
+        <div className="mb-3 space-y-1.5 px-2">
+          <p className="truncate text-sm font-medium text-slate-900">
+            {user.nombre}
+          </p>
+          <p className="truncate text-xs text-slate-500">{user.email}</p>
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <RolBadge rol={user.rol} />
+            {user.bodegaCodigo ? (
+              <span className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-slate-100 px-2 py-0.5 font-mono text-xs font-medium text-slate-800 tabular-nums">
+                <Warehouse className="size-3" aria-hidden="true" />
+                {user.bodegaCodigo}
+              </span>
+            ) : null}
+          </div>
+        </div>
+
+        <form action={logoutAction}>
           <button
             type="submit"
             className="flex h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100"

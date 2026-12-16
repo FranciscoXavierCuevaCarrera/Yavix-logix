@@ -1,6 +1,6 @@
 // Permisos por rol de Yavix-Logix.
 // Fuente: matriz RBAC de docs/SECURITY_AND_PRIVACY.md.
-// Esto sirve para la interfaz; la validación real se hace siempre en el servidor.
+// Esto sirve para la interfaz y middleware; la validación autoritativa se hace en BD vía requireAuth/requirePageAuth.
 
 export const ROLES = [
   "GERENTE",
@@ -12,7 +12,6 @@ export const ROLES = [
 
 export type Rol = (typeof ROLES)[number];
 
-// Valida un valor que viene de fuera (sesión, backend) antes de usarlo como Rol.
 export function esRol(valor: string): valor is Rol {
   return (ROLES as readonly string[]).includes(valor);
 }
@@ -28,36 +27,41 @@ export const MODULOS = [
   "rma",
   "reportes",
   "admin",
+  "auditoria",
 ] as const;
 
 export type Modulo = (typeof MODULOS)[number];
 
-// Qué roles pueden ver cada módulo
 const ROLES_POR_MODULO: Record<Modulo, readonly Rol[]> = {
   catalogo: ["GERENTE", "ADMIN", "COMPRAS", "OPERADOR", "POSTVENTA"],
   inventario: ["GERENTE", "ADMIN", "COMPRAS", "OPERADOR", "POSTVENTA"],
-  compras: ["ADMIN", "COMPRAS"],
+  compras: ["GERENTE", "ADMIN", "COMPRAS"],
   recepcion: ["ADMIN", "OPERADOR"],
-  traslados: ["ADMIN", "OPERADOR"],
+  traslados: ["GERENTE", "ADMIN", "OPERADOR"],
   pedidos: ["GERENTE", "ADMIN", "COMPRAS"],
   despachos: ["ADMIN", "OPERADOR"],
-  rma: ["ADMIN", "POSTVENTA"],
+  rma: ["GERENTE", "ADMIN", "POSTVENTA"],
   reportes: ["GERENTE"],
   admin: ["ADMIN"],
+  auditoria: ["GERENTE", "ADMIN"],
 };
 
-// Roles que sí pueden ver costos. Cualquier otro rol (o uno desconocido) no los ve.
 const ROLES_CON_COSTOS: readonly Rol[] = ["GERENTE", "ADMIN", "COMPRAS"];
 
-// Acciones puntuales dentro de un módulo (más finas que ver o no ver el módulo)
 export type Accion =
   | "proveedores_gestionar"
   | "productos_editar"
+  | "compras_gestionar"
+  | "traslados_gestionar"
+  | "rma_gestionar"
   | "unidad_dar_baja";
 
 const ROLES_POR_ACCION: Record<Accion, readonly Rol[]> = {
   proveedores_gestionar: ["ADMIN", "COMPRAS"],
   productos_editar: ["ADMIN", "COMPRAS"],
+  compras_gestionar: ["ADMIN", "COMPRAS"],
+  traslados_gestionar: ["ADMIN", "OPERADOR"],
+  rma_gestionar: ["ADMIN", "POSTVENTA"],
   unidad_dar_baja: ["GERENTE", "ADMIN"],
 };
 

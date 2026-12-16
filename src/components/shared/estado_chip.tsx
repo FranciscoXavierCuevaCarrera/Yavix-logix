@@ -1,5 +1,5 @@
 ﻿import { cn } from "@/lib/utils";
-import type { EstadoUnidad } from "@/types/unidad-fisica";
+import type { EstadoUnidad } from "@prisma/client";
 
 export type EstadoCompra =
   | "BORRADOR"
@@ -68,6 +68,7 @@ const configuracion: Record<EstadoChipValor, Configuracion> = {
   EN_TRANSITO: { etiqueta: "En tránsito", clases: azul },
   EN_RMA_CLIENTE: { etiqueta: "En RMA cliente", clases: naranja },
   EN_RMA_PROVEEDOR: { etiqueta: "En RMA proveedor", clases: purpura },
+  DEVUELTO_CLIENTE: { etiqueta: "Devuelto a cliente", clases: "bg-cyan-100 text-cyan-800 border-cyan-300" },
   BAJA: { etiqueta: "Baja", clases: rojo },
 
   // Usuarios

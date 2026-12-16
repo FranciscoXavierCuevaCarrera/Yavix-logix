@@ -1,6 +1,4 @@
-
 import { z } from "zod";
-
 import type { Proveedor, ProveedorInput } from "@/types/proveedor";
 
 export type { Proveedor, ProveedorInput };
@@ -13,12 +11,11 @@ export const proveedorFormSchema = z.object({
     .string()
     .trim()
     .min(1, "El RUC es obligatorio.")
-    .regex(/^\d{13}$/, "El RUC debe tener exactamente 13 dígitos numéricos."),
+    .regex(/^\d{10,13}$/, "El RUC debe tener entre 10 y 13 dígitos numéricos."),
   razonSocial: z
     .string()
     .trim()
-    .min(1, "La razón social es obligatoria.")
-    .min(3, "La razón social debe tener al menos 3 caracteres.")
+    .min(2, "La razón social debe tener al menos 2 caracteres.")
     .max(150, "La razón social no puede superar los 150 caracteres."),
   contacto: z
     .string()

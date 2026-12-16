@@ -1,886 +1,538 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { EstadoPedido } from "@prisma/client";
+import {
+  CheckCircle2,
+  PackageCheck,
+  Truck,
+  Volume2,
+  Warehouse,
+} from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useMemo, useRef, useState, useTransition } from "react";
+import {
+  confirmarDespachoAction,
+  liberarUnidadDespachoAction,
+  prepararPedidoDespachoAction,
+  reservarUnidadDespachoAction,
+} from "@/actions/despachos.actions";
+import { EstadoPedidoBadge } from "@/components/badges";
 import { BarcodeScannerInput } from "@/components/scanner/barcode-scanner-input";
-import { EstadoCarga } from "@/components/shared/estado_carga";
-import { EstadoChip } from "@/components/shared/estado_chip";
-import { EstadoError } from "@/components/shared/estado_error";
 import { EstadoVacio } from "@/components/shared/estado_vacio";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  liberarUnidadDePedido,
-  reservarUnidadParaPedido,
-} from "@/lib/services/inventario.service";
-import {
-  confirmarDespachoPedido,
-  obtenerPedidosDespacho,
-  prepararPedidoParaDespacho,
-} from "@/lib/services/pedidos.service";
-import type { PedidoDespacho, ResumenDespacho } from "@/types/pedido";
+import { Label } from "@/components/ui/label";
 
-function formatoFechaHora(fechaIso: string): string {
-  return new Intl.DateTimeFormat("es-EC", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(fechaIso));
+export interface DespachoPedidoItem {
+  id: string;
+  codigo: string;
+  estado: EstadoPedido;
+  bodegaCodigo: string;
+  bodegaNombre: string;
+  clienteNombre: string;
+  clienteTelefono: string | null;
+  clienteDireccion: string;
+  fechaInicioPreparacion: string | null;
+  createdAt: string;
+  detalles: {
+    id: string;
+    productoId: string;
+    sku: string;
+    nombre: string;
+    requiereSerie: boolean;
+    cantidad: number;
+  }[];
+  unidadesReservadas: {
+    id: string;
+    numeroSerie: string;
+    productoId: string;
+    sku: string;
+  }[];
 }
 
-export default function DespachosClient() {
-  const [pedidos, setPedidos] = useState<PedidoDespacho[]>([]);
+export default function DespachosClient({
+  pedidos,
+  bodegaAsignadaCodigo,
+}: {
+  pedidos: DespachoPedidoItem[];
+  bodegaAsignadaCodigo: string | null;
+}) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
   const [pedidoSeleccionadoId, setPedidoSeleccionadoId] = useState("");
   const [transportista, setTransportista] = useState("");
   const [guiaEnvio, setGuiaEnvio] = useState("");
-  const [cantidadAccesorios, setCantidadAccesorios] = useState("");
+
+  const [audioActivo, setAudioActivo] = useState(false);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const scanLockRef = useRef(false);
+
   const [mensaje, setMensaje] = useState("");
-  const [tipoMensaje, setTipoMensaje] = useState<"error" | "exito">("error");
-  const [cargando, setCargando] = useState(true);
-  const [errorCarga, setErrorCarga] = useState("");
-  const [intento, setIntento] = useState(0);
-  const [preparandoId, setPreparandoId] = useState<string | null>(null);
-  const [quitandoSerie, setQuitandoSerie] = useState<string | null>(null);
-  const [enviando, setEnviando] = useState(false);
-  const [turnoActivo, setTurnoActivo] = useState(false);
-  const [feedback, setFeedback] = useState<"correcto" | "error" | "">("");
-  const [resumenDespacho, setResumenDespacho] =
-    useState<ResumenDespacho | null>(null);
-
-  const audioRef = useRef<AudioContext | null>(null);
-  const preparandoRef = useRef<Set<string>>(new Set());
-  const escaneandoRef = useRef<Set<string>>(new Set());
-  const quitandoRef = useRef<Set<string>>(new Set());
-  const enviandoRef = useRef(false);
-
-  const cargarPedidos = useCallback(async (mostrarCarga = true) => {
-    try {
-      if (mostrarCarga) {
-        setCargando(true);
-      }
-      setErrorCarga("");
-      const resultado = await obtenerPedidosDespacho();
-      setPedidos(resultado);
-    } catch (error) {
-      const texto =
-        error instanceof Error
-          ? error.message
-          : "No se pudieron cargar los pedidos.";
-      setErrorCarga(texto);
-    } finally {
-      setCargando(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void cargarPedidos(true);
-  }, [cargarPedidos, intento]);
-
-  const pedidosPendientes = pedidos.filter(
-    (pedido) => pedido.estado === "PENDIENTE_DESPACHO"
+  const [tipoMensaje, setTipoMensaje] = useState<"success" | "error" | null>(
+    null
   );
-  const pedidosEnPreparacion = pedidos.filter(
-    (pedido) => pedido.estado === "EN_PREPARACION"
+  const [destello, setDestello] = useState<"ok" | "err" | null>(null);
+
+  const pedidosPendientes = useMemo(
+    () => pedidos.filter((p) => p.estado === "PENDIENTE_DESPACHO"),
+    [pedidos]
   );
-  const pedidoSeleccionado = pedidosEnPreparacion.find(
-    (pedido) => pedido.id === pedidoSeleccionadoId
+  const pedidosEnPreparacion = useMemo(
+    () => pedidos.filter((p) => p.estado === "EN_PREPARACION"),
+    [pedidos]
+  );
+  const pedidoActivo = useMemo(
+    () =>
+      pedidosEnPreparacion.find((p) => p.id === pedidoSeleccionadoId) ??
+      pedidosEnPreparacion[0] ??
+      null,
+    [pedidosEnPreparacion, pedidoSeleccionadoId]
   );
 
-  function seleccionarPedido(pedidoId: string) {
-    setPedidoSeleccionadoId(pedidoId);
-    setTransportista("");
-    setGuiaEnvio("");
-    setMensaje("");
+  function reproducirTono(frecuencia: number, duracionSec: number, delaySec = 0) {
+    const AudioContextClass =
+      window.AudioContext ||
+      (window as typeof window & { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioContextClass) return;
 
-    const encontrado = pedidos.find((item) => item.id === pedidoId);
-    if (encontrado && !encontrado.requiereSerie) {
-      setCantidadAccesorios(String(encontrado.cantidad));
-    } else {
-      setCantidadAccesorios("");
+    const ctx = audioCtxRef.current ?? new AudioContextClass();
+    audioCtxRef.current = ctx;
+    if (ctx.state === "suspended") {
+      void ctx.resume();
     }
+
+    const startAt = ctx.currentTime + delaySec;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.frequency.value = frecuencia;
+    gain.gain.value = 0.08;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(startAt);
+    osc.stop(startAt + duracionSec);
   }
 
-  function reproducirSonido(tipo: "correcto" | "error") {
-    const audio = audioRef.current;
-    if (!audio) return;
-
-    const frecuencia = tipo === "correcto" ? 880 : 220;
-    const cantidad = tipo === "correcto" ? 1 : 2;
-
-    for (let i = 0; i < cantidad; i++) {
-      const inicio = audio.currentTime + i * 0.16;
-      const oscilador = audio.createOscillator();
-      const volumen = audio.createGain();
-
-      oscilador.frequency.value = frecuencia;
-      volumen.gain.setValueAtTime(0.12, inicio);
-      volumen.gain.exponentialRampToValueAtTime(0.001, inicio + 0.1);
-
-      oscilador.connect(volumen);
-      volumen.connect(audio.destination);
-
-      oscilador.start(inicio);
-      oscilador.stop(inicio + 0.1);
-    }
+  function activarAudio() {
+    setAudioActivo(true);
+    reproducirTono(880, 0.08);
+    setMensaje("Alertas de audio activadas para Picking & Packing.");
+    setTipoMensaje("success");
   }
 
-  async function activarTurno() {
-    try {
-      const audio = new AudioContext();
-      await audio.resume();
-
-      audioRef.current = audio;
-      setTurnoActivo(true);
-      setMensaje("Turno activo. Ya puedes escanear unidades.");
-      setTipoMensaje("exito");
-    } catch {
-      setMensaje("No se pudieron activar las alertas de audio.");
-      setTipoMensaje("error");
-    }
+  function feedbackExito(texto: string) {
+    setMensaje(texto);
+    setTipoMensaje("success");
+    setDestello("ok");
+    window.setTimeout(() => setDestello(null), 450);
+    reproducirTono(880, 0.1);
   }
 
-  function mostrarFeedback(tipo: "correcto" | "error") {
-    setFeedback(tipo);
-    window.setTimeout(() => {
-      setFeedback("");
-    }, 500);
+  function feedbackError(texto: string) {
+    setMensaje(texto);
+    setTipoMensaje("error");
+    setDestello("err");
+    window.setTimeout(() => setDestello(null), 500);
+    reproducirTono(220, 0.12, 0);
+    reproducirTono(220, 0.12, 0.16);
   }
 
-  async function manejarPrepararPedido(pedidoId: string) {
-    if (preparandoRef.current.has(pedidoId) || enviandoRef.current) {
-      return;
-    }
-
-    preparandoRef.current.add(pedidoId);
-    setPreparandoId(pedidoId);
-    setMensaje("");
-
-    try {
-      const actualizado = await prepararPedidoParaDespacho(pedidoId);
-      setResumenDespacho(null);
-      await cargarPedidos(false);
-
-      setPedidoSeleccionadoId(actualizado.id);
-      setTransportista("");
-      setGuiaEnvio("");
-      setCantidadAccesorios(
-        actualizado.requiereSerie ? "" : String(actualizado.cantidad)
-      );
-      setMensaje(
-        `Pedido ${actualizado.codigo} en preparación. Listo para empaque.`
-      );
-      setTipoMensaje("exito");
-    } catch (error) {
-      setMensaje(
-        error instanceof Error
-          ? error.message
-          : "No se pudo iniciar la preparación del pedido."
-      );
-      setTipoMensaje("error");
-      await cargarPedidos(false);
-    } finally {
-      preparandoRef.current.delete(pedidoId);
-      setPreparandoId(null);
-    }
+  function handlePreparar(pedidoId: string) {
+    startTransition(async () => {
+      const res = await prepararPedidoDespachoAction({ pedidoId });
+      if (!res.ok) {
+        feedbackError(res.error);
+        return;
+      }
+      setPedidoSeleccionadoId(res.data.id);
+      feedbackExito(res.message ?? "Pedido en preparación.");
+      router.refresh();
+    });
   }
 
-  async function manejarEscaneo(codigoBruto: string) {
-    const codigo = codigoBruto.trim().toUpperCase();
-    if (!codigo) return;
+  function handleScanReserva(codigo: string) {
+    const limpio = codigo.trim().toUpperCase();
+    if (!limpio || !pedidoActivo || scanLockRef.current) return;
 
-    if (!pedidoSeleccionado) {
-      setMensaje("Primero selecciona un pedido en preparación.");
-      setTipoMensaje("error");
-      reproducirSonido("error");
-      mostrarFeedback("error");
-      return;
-    }
-
-    if (!pedidoSeleccionado.requiereSerie) {
-      setMensaje("Este pedido es de accesorios y no requiere escaneo de series.");
-      setTipoMensaje("error");
-      reproducirSonido("error");
-      mostrarFeedback("error");
-      return;
-    }
-
-    if (
-      pedidoSeleccionado.seriesReservadas.length >= pedidoSeleccionado.cantidad
-    ) {
-      setMensaje("Ya escaneaste todas las unidades de este pedido.");
-      setTipoMensaje("error");
-      reproducirSonido("error");
-      mostrarFeedback("error");
-      return;
-    }
-
-    if (escaneandoRef.current.has(codigo)) {
-      return;
-    }
-
-    escaneandoRef.current.add(codigo);
-
-    try {
-      const unidadReservada = await reservarUnidadParaPedido(
-        codigo,
-        pedidoSeleccionado.id
-      );
-
-      await cargarPedidos(false);
-
-      const totalActual = pedidoSeleccionado.seriesReservadas.length + 1;
-      setMensaje(
-        `Unidad reservada: ${unidadReservada.numeroSerie} (${totalActual} de ${pedidoSeleccionado.cantidad}).`
-      );
-      setTipoMensaje("exito");
-      reproducirSonido("correcto");
-      mostrarFeedback("correcto");
-    } catch (error) {
-      setMensaje(
-        error instanceof Error
-          ? error.message
-          : "No se pudo validar y reservar la unidad."
-      );
-      setTipoMensaje("error");
-      reproducirSonido("error");
-      mostrarFeedback("error");
-      await cargarPedidos(false);
-    } finally {
-      escaneandoRef.current.delete(codigo);
-    }
-  }
-
-  async function quitarSerie(serie: string) {
-    if (!pedidoSeleccionado || quitandoRef.current.has(serie) || enviandoRef.current) {
-      return;
-    }
-
-    quitandoRef.current.add(serie);
-    setQuitandoSerie(serie);
-    setMensaje("");
-
-    try {
-      const unidadLiberada = await liberarUnidadDePedido(
-        serie,
-        pedidoSeleccionado.id
-      );
-      await cargarPedidos(false);
-      setMensaje(
-        `Unidad ${unidadLiberada.numeroSerie} liberada y devuelta a DISPONIBLE.`
-      );
-      setTipoMensaje("exito");
-    } catch (error) {
-      setMensaje(
-        error instanceof Error
-          ? error.message
-          : "No se pudo liberar la unidad."
-      );
-      setTipoMensaje("error");
-      await cargarPedidos(false);
-    } finally {
-      quitandoRef.current.delete(serie);
-      setQuitandoSerie(null);
-    }
-  }
-
-  async function manejarDespacho(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    if (enviandoRef.current) {
-      return;
-    }
-
-    if (!pedidoSeleccionado) {
-      setMensaje("Selecciona un pedido en preparación para continuar.");
-      setTipoMensaje("error");
-      return;
-    }
-
-    const transportistaLimpio = transportista.trim();
-    const guiaLimpia = guiaEnvio.trim();
-
-    if (!transportistaLimpio) {
-      setMensaje("Ingresa el nombre del transportista.");
-      setTipoMensaje("error");
-      return;
-    }
-
-    if (!guiaLimpia) {
-      setMensaje("Ingresa el número de guía.");
-      setTipoMensaje("error");
-      return;
-    }
-
-    let cantidadNumero: number | undefined;
-
-    if (pedidoSeleccionado.requiereSerie) {
-      if (
-        pedidoSeleccionado.seriesReservadas.length !==
-        pedidoSeleccionado.cantidad
-      ) {
-        setMensaje(
-          `Debes escanear exactamente ${pedidoSeleccionado.cantidad} unidad(es).`
+    scanLockRef.current = true;
+    startTransition(async () => {
+      try {
+        const res = await reservarUnidadDespachoAction({
+          pedidoId: pedidoActivo.id,
+          codigo: limpio,
+        });
+        if (!res.ok) {
+          feedbackError(res.error);
+          return;
+        }
+        feedbackExito(
+          res.message ?? `Unidad ${res.data.numeroSerie} reservada.`
         );
-        setTipoMensaje("error");
-        return;
+        router.refresh();
+      } finally {
+        scanLockRef.current = false;
       }
-    } else {
-      const parsed = Number(cantidadAccesorios);
-      if (!Number.isInteger(parsed) || parsed <= 0) {
-        setMensaje("Ingresa una cantidad válida mayor que cero.");
-        setTipoMensaje("error");
-        return;
-      }
+    });
+  }
 
-      const stockTotal =
-        (pedidoSeleccionado.stockDisponibleBodega ?? 0) +
-        (pedidoSeleccionado.stockReservadoBodega ?? 0);
-      if (parsed > stockTotal) {
-        setMensaje(
-          `La cantidad ingresada (${parsed}) supera el stock disponible en bodega (${stockTotal}).`
-        );
-        setTipoMensaje("error");
-        return;
-      }
-
-      if (parsed !== pedidoSeleccionado.cantidad) {
-        setMensaje(
-          `La cantidad a despachar (${parsed}) debe coincidir con la cantidad solicitada (${pedidoSeleccionado.cantidad}).`
-        );
-        setTipoMensaje("error");
-        return;
-      }
-
-      cantidadNumero = parsed;
-    }
-
-    enviandoRef.current = true;
-    setEnviando(true);
-    setMensaje("");
-
-    try {
-      const resumen = await confirmarDespachoPedido({
-        pedidoId: pedidoSeleccionado.id,
-        transportista: transportistaLimpio,
-        guia: guiaLimpia,
-        series: pedidoSeleccionado.requiereSerie
-          ? pedidoSeleccionado.seriesReservadas
-          : undefined,
-        cantidadAccesorios: cantidadNumero,
+  function handleLiberar(unidadId: string) {
+    if (!pedidoActivo) return;
+    startTransition(async () => {
+      const res = await liberarUnidadDespachoAction({
+        pedidoId: pedidoActivo.id,
+        unidadId,
       });
+      if (!res.ok) {
+        feedbackError(res.error);
+        return;
+      }
+      feedbackExito(res.message ?? "Unidad liberada.");
+      router.refresh();
+    });
+  }
 
-      setResumenDespacho(resumen);
+  function handleConfirmarDespacho(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!pedidoActivo) return;
+
+    startTransition(async () => {
+      const res = await confirmarDespachoAction({
+        pedidoId: pedidoActivo.id,
+        transportista,
+        guiaEnvio,
+      });
+      if (!res.ok) {
+        feedbackError(res.error);
+        return;
+      }
       setPedidoSeleccionadoId("");
       setTransportista("");
       setGuiaEnvio("");
-      setCantidadAccesorios("");
-
-      await cargarPedidos(false);
-
-      setMensaje(`Pedido ${resumen.pedidoCodigo} despachado correctamente.`);
-      setTipoMensaje("exito");
-    } catch (error) {
-      setMensaje(
-        error instanceof Error
-          ? error.message
-          : "No se pudo completar el despacho."
-      );
-      setTipoMensaje("error");
-      await cargarPedidos(false);
-    } finally {
-      enviandoRef.current = false;
-      setEnviando(false);
-    }
+      feedbackExito(res.message ?? "Despacho confirmado.");
+      router.refresh();
+    });
   }
 
-  if (cargando) {
-    return <EstadoCarga mensaje="Cargando pedidos para despacho..." />;
-  }
-
-  if (errorCarga) {
-    return (
-      <EstadoError
-        mensaje={errorCarga}
-        onReintentar={() => setIntento((actual) => actual + 1)}
-      />
-    );
-  }
-
-  const stockAccesorioTotal = pedidoSeleccionado
-    ? (pedidoSeleccionado.stockDisponibleBodega ?? 0) +
-      (pedidoSeleccionado.stockReservadoBodega ?? 0)
+  const totalSerialesRequeridos = pedidoActivo
+    ? pedidoActivo.detalles
+        .filter((d) => d.requiereSerie)
+        .reduce((sum, d) => sum + d.cantidad, 0)
     : 0;
+  const serialesCompletos = pedidoActivo
+    ? pedidoActivo.unidadesReservadas.length === totalSerialesRequeridos
+    : false;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900">Despachos</h1>
-        <p className="text-sm text-slate-600">
-          Prepara pedidos pendientes, reserva unidades por escaneo y confirma el
-          despacho.
-        </p>
+    <div className="mx-auto max-w-6xl space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-slate-500">
+            <Truck className="size-4 text-slate-700" />
+            Picking & Packing por Escaneo
+          </div>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+            Despachos
+          </h1>
+          <p className="text-sm text-slate-600">
+            Prepara pedidos pendientes, asigna series en caja y confirma la salida al cliente.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {bodegaAsignadaCodigo ? (
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-slate-100 px-3 py-1.5 font-mono text-xs font-semibold text-slate-800 tabular-nums">
+              <Warehouse className="size-3.5" />
+              Bodega {bodegaAsignadaCodigo}
+            </span>
+          ) : null}
+
+          <Button
+            type="button"
+            variant={audioActivo ? "outline" : "default"}
+            onClick={activarAudio}
+            className={
+              audioActivo
+                ? "min-h-11 gap-2 border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                : "min-h-11 gap-2 bg-indigo-600 text-white hover:bg-indigo-700"
+            }
+          >
+            <Volume2 className="size-4" />
+            {audioActivo
+              ? "Alertas de audio activas"
+              : "Iniciar turno (Activar alertas de audio)"}
+          </Button>
+        </div>
       </div>
 
-      {mensaje && (
+      {mensaje ? (
         <div
-          role="alert"
-          className={`rounded-md border p-3 text-sm ${
-            tipoMensaje === "error"
-              ? "border-red-300 bg-red-50 text-red-700"
-              : "border-emerald-300 bg-emerald-50 text-emerald-800"
+          role={tipoMensaje === "error" ? "alert" : "status"}
+          aria-live={tipoMensaje === "error" ? "assertive" : "polite"}
+          className={`rounded-lg border px-4 py-3 text-sm ${
+            tipoMensaje === "success"
+              ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+              : "border-rose-300 bg-rose-50 text-rose-800"
           }`}
         >
           {mensaje}
         </div>
-      )}
+      ) : null}
 
-      {resumenDespacho && (
-        <section
-          aria-label="Resumen del despacho"
-          className="space-y-4 rounded-lg border border-emerald-300 bg-emerald-50 p-5"
-        >
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="text-lg font-semibold text-emerald-950">
-                Despacho confirmado
-              </h2>
-              <p className="text-sm text-emerald-800">
-                Resumen operativo de la salida registrada.
-              </p>
-            </div>
-
-            <Button
-              type="button"
-              variant="outline"
-              className="min-h-11 bg-white"
-              onClick={() => setResumenDespacho(null)}
-            >
-              Cerrar resumen
-            </Button>
-          </div>
-
-          <div className="grid gap-3 rounded-md border border-emerald-200 bg-white p-4 text-sm sm:grid-cols-2">
-            <p>
-              <strong>Pedido:</strong>{" "}
-              <span className="font-mono tabular-nums">
-                {resumenDespacho.pedidoCodigo}
-              </span>
-            </p>
-            <p>
-              <strong>Fecha de despacho:</strong>{" "}
-              {formatoFechaHora(resumenDespacho.fechaDespacho)}
-            </p>
-            <p>
-              <strong>Transportista:</strong> {resumenDespacho.transportista}
-            </p>
-            <p>
-              <strong>Número de guía:</strong>{" "}
-              <span className="font-mono tabular-nums">
-                {resumenDespacho.guiaEnvio}
-              </span>
-            </p>
-            <p className="sm:col-span-2">
-              <strong>Producto:</strong> {resumenDespacho.productoNombre} (
-              <span className="font-mono tabular-nums">
-                {resumenDespacho.productoSku}
-              </span>
-              )
-            </p>
-          </div>
-
-          {resumenDespacho.requiereSerie ? (
-            <div className="space-y-2">
-              <p className="text-sm font-medium text-emerald-950">
-                Series despachadas ({resumenDespacho.series.length}):
-              </p>
-              <ul className="flex flex-wrap gap-2">
-                {resumenDespacho.series.map((serie) => (
-                  <li
-                    key={serie}
-                    className="rounded-md border border-emerald-300 bg-white px-3 py-1.5 font-mono text-sm text-slate-900 tabular-nums"
-                  >
-                    {serie}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : (
-            <p className="text-sm font-medium text-emerald-950">
-              Cantidad de accesorios despachada:{" "}
-              <span className="tabular-nums">{resumenDespacho.cantidad}</span>
-            </p>
-          )}
-        </section>
-      )}
-
-      <div className="rounded-lg border bg-white p-4">
-        <h2 className="mb-2 font-semibold text-slate-900">
-          Activación del turno
-        </h2>
-        <p className="mb-3 text-sm text-slate-600">
-          Activa las alertas de audio antes de comenzar a escanear series.
-        </p>
-
-        <Button
-          type="button"
-          className="min-h-11"
-          onClick={activarTurno}
-          disabled={turnoActivo}
-        >
-          {turnoActivo
-            ? "Turno activo"
-            : "Iniciar turno (Activar alertas de audio)"}
-        </Button>
-      </div>
-
-      <section className="space-y-4 rounded-lg border bg-white p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-semibold text-slate-900">
-              1. Pedidos pendientes de despacho
-            </h2>
-            <p className="text-sm text-slate-600">
-              Inicia la preparación directamente desde Despachos.
-            </p>
-          </div>
-          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 tabular-nums">
-            {pedidosPendientes.length} pendiente(s)
-          </span>
+      <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold text-slate-900">
+            1. Pedidos pendientes de despacho ({pedidosPendientes.length})
+          </h2>
         </div>
 
         {pedidosPendientes.length === 0 ? (
           <EstadoVacio
             titulo="No hay pedidos pendientes de despacho"
-            descripcion="Cuando se registren pedidos pendientes en tu bodega, aparecerán aquí."
+            descripcion="Los nuevos pedidos asignados a tu bodega aparecerán aquí."
           />
         ) : (
           <div className="space-y-3">
-            {pedidosPendientes.map((pedido) => {
-              const preparandoEste = preparandoId === pedido.id;
-
-              return (
-                <div
-                  key={pedido.id}
-                  className="flex flex-col gap-4 rounded-lg border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="space-y-1 text-sm">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                        {pedido.codigo}
-                      </span>
-                      <EstadoChip estado={pedido.estado} />
-                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-700">
-                        {pedido.requiereSerie
-                          ? "Serializado"
-                          : "Accesorio sin serie"}
-                      </span>
-                    </div>
-
-                    <p className="font-medium text-slate-900">
-                      {pedido.productoNombre} ·{" "}
-                      <span className="font-mono text-xs text-slate-600 tabular-nums">
-                        {pedido.productoSku}
-                      </span>{" "}
-                      · Cantidad:{" "}
-                      <span className="tabular-nums">{pedido.cantidad}</span>
-                    </p>
-
-                    <p className="text-slate-600">
-                      Cliente: <strong>{pedido.clienteNombre}</strong> · Tel:{" "}
-                      <span className="tabular-nums">
-                        {pedido.clienteTelefono || "Sin teléfono"}
-                      </span>{" "}
-                      · Ciudad: {pedido.clienteCiudad}
-                    </p>
+            {pedidosPendientes.map((p) => (
+              <div
+                key={p.id}
+                className="flex flex-col gap-3 rounded-lg border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="space-y-1 text-sm">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                      {p.codigo}
+                    </span>
+                    <span className="font-mono text-xs text-slate-500 tabular-nums">
+                      {p.bodegaCodigo}
+                    </span>
+                    <EstadoPedidoBadge estado={p.estado} />
                   </div>
-
-                  <Button
-                    type="button"
-                    className="min-h-11 shrink-0"
-                    disabled={preparandoId !== null || enviando}
-                    onClick={() => void manejarPrepararPedido(pedido.id)}
-                  >
-                    {preparandoEste ? "Preparando..." : "Preparar"}
-                  </Button>
+                  <p className="text-slate-800">
+                    <strong>{p.clienteNombre}</strong> ·{" "}
+                    {p.clienteTelefono || "Sin teléfono"} · {p.clienteDireccion}
+                  </p>
+                  <p className="font-mono text-xs text-slate-600 tabular-nums">
+                    {p.detalles
+                      .map((d) => `${d.sku} × ${d.cantidad}`)
+                      .join(" | ")}
+                  </p>
                 </div>
-              );
-            })}
+
+                <Button
+                  type="button"
+                  disabled={isPending}
+                  onClick={() => handlePreparar(p.id)}
+                  className="min-h-11 shrink-0 bg-indigo-600 text-white hover:bg-indigo-700"
+                >
+                  Preparar pedido
+                </Button>
+              </div>
+            ))}
           </div>
         )}
       </section>
 
-      <form onSubmit={manejarDespacho} className="space-y-6">
-        <div className="rounded-lg border bg-white p-4">
-          <h2 className="mb-3 font-semibold text-slate-900">
-            2. Seleccionar pedido en preparación
+      <section
+        className={`space-y-5 rounded-xl border p-5 transition-colors ${
+          destello === "ok"
+            ? "border-emerald-400 bg-emerald-50"
+            : destello === "err"
+              ? "border-rose-400 bg-rose-50"
+              : "border-slate-200 bg-white"
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold text-slate-900">
+            2. Empaque y confirmación de despacho
           </h2>
+          {pedidoActivo ? (
+            <EstadoPedidoBadge estado={pedidoActivo.estado} />
+          ) : null}
+        </div>
 
-          {pedidosEnPreparacion.length === 0 ? (
-            <EstadoVacio
-              titulo="No hay pedidos en preparación"
-              descripcion="Presiona Preparar en un pedido pendiente para comenzar el empaque."
-            />
-          ) : (
-            <>
-              <label
-                htmlFor="pedido"
-                className="mb-2 block text-sm font-medium"
-              >
-                Pedido en preparación
-              </label>
-
+        {pedidosEnPreparacion.length === 0 ? (
+          <EstadoVacio
+            titulo="Sin pedidos en preparación"
+            descripcion="Presiona Preparar pedido en un pedido pendiente para iniciar el escaneo."
+          />
+        ) : (
+          <>
+            <div className="space-y-1.5">
+              <Label htmlFor="pedido-prep">Pedido en preparación</Label>
               <select
-                id="pedido"
-                value={pedidoSeleccionadoId}
-                onChange={(event) => seleccionarPedido(event.target.value)}
-                className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
+                id="pedido-prep"
+                value={pedidoActivo?.id ?? ""}
+                onChange={(e) => setPedidoSeleccionadoId(e.target.value)}
+                className="min-h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm"
               >
-                <option value="">Selecciona un pedido</option>
-                {pedidosEnPreparacion.map((pedido) => (
-                  <option key={pedido.id} value={pedido.id}>
-                    {pedido.codigo} - {pedido.productoNombre} ({pedido.cantidad}{" "}
-                    u.)
+                {pedidosEnPreparacion.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.codigo} — {p.clienteNombre} ({p.bodegaCodigo})
                   </option>
                 ))}
               </select>
-            </>
-          )}
-
-          {pedidoSeleccionado && (
-            <div className="mt-4 space-y-2 rounded-md bg-slate-50 p-4 text-sm">
-              <div className="flex flex-wrap items-center gap-2 pb-1">
-                <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                  {pedidoSeleccionado.codigo}
-                </span>
-                <EstadoChip estado={pedidoSeleccionado.estado} />
-              </div>
-              <p>
-                <strong>Cliente:</strong> {pedidoSeleccionado.clienteNombre}
-              </p>
-              <p>
-                <strong>Teléfono:</strong>{" "}
-                <span className="tabular-nums">
-                  {pedidoSeleccionado.clienteTelefono || "Sin teléfono"}
-                </span>
-              </p>
-              <p>
-                <strong>Ciudad:</strong> {pedidoSeleccionado.clienteCiudad}
-              </p>
-              <p>
-                <strong>Producto:</strong> {pedidoSeleccionado.productoNombre}
-              </p>
-              <p>
-                <strong>SKU:</strong>{" "}
-                <span className="font-mono tabular-nums">
-                  {pedidoSeleccionado.productoSku}
-                </span>
-              </p>
-              <p>
-                <strong>Cantidad requerida:</strong>{" "}
-                <span className="tabular-nums">
-                  {pedidoSeleccionado.cantidad}
-                </span>
-              </p>
-            </div>
-          )}
-        </div>
-
-        <div className="rounded-lg border bg-white p-4">
-          <h2 className="mb-3 font-semibold text-slate-900">
-            3. Datos del envío
-          </h2>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="transportista"
-                className="mb-2 block text-sm font-medium"
-              >
-                Transportista
-              </label>
-              <Input
-                id="transportista"
-                value={transportista}
-                onChange={(event) => setTransportista(event.target.value)}
-                placeholder="Nombre del transportista"
-                className="min-h-11"
-                required
-              />
             </div>
 
-            <div>
-              <label
-                htmlFor="guia"
-                className="mb-2 block text-sm font-medium"
-              >
-                Número de guía
-              </label>
-              <Input
-                id="guia"
-                value={guiaEnvio}
-                onChange={(event) => setGuiaEnvio(event.target.value)}
-                placeholder="Número de guía"
-                className="min-h-11 font-mono tabular-nums"
-                required
-              />
-            </div>
-          </div>
-        </div>
+            {pedidoActivo ? (
+              <div className="space-y-5">
+                <div className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm sm:grid-cols-3">
+                  <div>
+                    <p className="text-xs text-slate-500">Destinatario</p>
+                    <p className="font-medium text-slate-900">
+                      {pedidoActivo.clienteNombre}
+                    </p>
+                    <p className="font-mono text-xs text-slate-600 tabular-nums">
+                      {pedidoActivo.clienteTelefono ?? "Sin teléfono"}
+                    </p>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <p className="text-xs text-slate-500">Dirección de envío</p>
+                    <p className="text-slate-900">
+                      {pedidoActivo.clienteDireccion}
+                    </p>
+                  </div>
+                </div>
 
-        <div
-          className={`rounded-lg border bg-white p-4 ${
-            feedback === "correcto"
-              ? "border-emerald-500 bg-emerald-50"
-              : feedback === "error"
-                ? "border-rose-500 bg-rose-50"
-                : ""
-          }`}
-        >
-          {!pedidoSeleccionado || pedidoSeleccionado.requiereSerie ? (
-            <>
-              <h2 className="mb-3 font-semibold text-slate-900">
-                4. Escanear y reservar unidades
-              </h2>
+                <div className="space-y-2">
+                  <p className="text-sm font-semibold text-slate-900">
+                    Ítems del pedido
+                  </p>
+                  <div className="divide-y divide-slate-200 rounded-lg border border-slate-200">
+                    {pedidoActivo.detalles.map((d) => {
+                      const reservadas = pedidoActivo.unidadesReservadas.filter(
+                        (u) => u.productoId === d.productoId
+                      ).length;
 
-              <p className="mb-3 text-sm text-slate-600">
-                Escanea el número de serie o IMEI y presiona Enter. Cada lectura
-                reserva la unidad para este pedido.
-              </p>
-
-              <BarcodeScannerInput
-                onScan={manejarEscaneo}
-                disabled={
-                  !turnoActivo ||
-                  !pedidoSeleccionado ||
-                  pedidoSeleccionado.seriesReservadas.length >=
-                    pedidoSeleccionado.cantidad ||
-                  enviando
-                }
-                placeholder="Escanea o escribe el número de serie o IMEI"
-              />
-
-              {!turnoActivo && (
-                <p className="mt-2 text-sm text-amber-700">
-                  Primero debes activar el turno para escanear.
-                </p>
-              )}
-
-              <div className="mt-4">
-                <p className="mb-2 text-sm font-medium">
-                  Unidades reservadas:{" "}
-                  <span className="tabular-nums">
-                    {pedidoSeleccionado?.seriesReservadas.length ?? 0}
-                  </span>
-                  {pedidoSeleccionado && (
-                    <>
-                      {" "}
-                      de{" "}
-                      <span className="tabular-nums">
-                        {pedidoSeleccionado.cantidad}
-                      </span>
-                    </>
-                  )}
-                </p>
-
-                {!pedidoSeleccionado ||
-                pedidoSeleccionado.seriesReservadas.length === 0 ? (
-                  <EstadoVacio
-                    titulo="Sin series reservadas"
-                    descripcion="Escanea las unidades físicas correspondientes a este pedido."
-                  />
-                ) : (
-                  <ul className="space-y-2">
-                    {pedidoSeleccionado.seriesReservadas.map((serie) => (
-                      <li
-                        key={serie}
-                        className="flex items-center justify-between gap-3 rounded-md border p-2.5"
-                      >
-                        <span className="font-mono text-sm tabular-nums">
-                          {serie}
-                        </span>
-                        <Button
-                          type="button"
-                          variant="destructive"
-                          className="min-h-11"
-                          disabled={quitandoSerie !== null || enviando}
-                          onClick={() => void quitarSerie(serie)}
+                      return (
+                        <div
+                          key={d.id}
+                          className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm"
                         >
-                          {quitandoSerie === serie ? "Liberando..." : "Quitar"}
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </>
-          ) : (
-            <>
-              <h2 className="mb-3 font-semibold text-slate-900">
-                4. Cantidad de accesorios a despachar
-              </h2>
+                          <div>
+                            <p className="font-medium text-slate-900">
+                              <span className="font-mono">{d.sku}</span> —{" "}
+                              {d.nombre}
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              {d.requiereSerie
+                                ? "Serializado (requiere escaneo)"
+                                : "Accesorio (reservado automáticamente)"}
+                            </p>
+                          </div>
+                          <div className="font-mono text-xs font-semibold tabular-nums">
+                            {d.requiereSerie ? (
+                              <span
+                                className={
+                                  reservadas === d.cantidad
+                                    ? "text-emerald-700"
+                                    : "text-amber-700"
+                                }
+                              >
+                                {reservadas} / {d.cantidad} escaneadas
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-emerald-700">
+                                <CheckCircle2 className="size-3.5" />
+                                {d.cantidad} uds reservadas
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
 
-              <p className="mb-3 text-sm text-slate-600">
-                Este producto no requiere número de serie. Verifica el stock de
-                la bodega e ingresa la cantidad a despachar.
-              </p>
+                {totalSerialesRequeridos > 0 ? (
+                  <div className="space-y-3">
+                    <Label>
+                      Escanear series o IMEI para reservar (
+                      {pedidoActivo.unidadesReservadas.length}/
+                      {totalSerialesRequeridos})
+                    </Label>
+                    <BarcodeScannerInput
+                      onScan={handleScanReserva}
+                      disabled={isPending || serialesCompletos}
+                      placeholder="Escanea el número de serie o IMEI y presiona Enter..."
+                    />
 
-              <div className="mb-4 rounded-md bg-slate-50 p-3 text-sm text-slate-700">
-                <p>
-                  <strong>Stock en bodega:</strong>{" "}
-                  <span className="tabular-nums">{stockAccesorioTotal}</span>{" "}
-                  unidades (disponible:{" "}
-                  <span className="tabular-nums">
-                    {pedidoSeleccionado.stockDisponibleBodega ?? 0}
-                  </span>
-                  , reservado para pedidos:{" "}
-                  <span className="tabular-nums">
-                    {pedidoSeleccionado.stockReservadoBodega ?? 0}
-                  </span>
-                  )
-                </p>
-              </div>
+                    {pedidoActivo.unidadesReservadas.length > 0 ? (
+                      <ul className="space-y-2">
+                        {pedidoActivo.unidadesReservadas.map((u) => (
+                          <li
+                            key={u.id}
+                            className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+                          >
+                            <span className="font-mono text-slate-900 tabular-nums">
+                              {u.numeroSerie}{" "}
+                              <span className="text-xs text-slate-500">
+                                ({u.sku})
+                              </span>
+                            </span>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={isPending}
+                              onClick={() => handleLiberar(u.id)}
+                              className="border-rose-200 text-rose-700 hover:bg-rose-50"
+                            >
+                              Quitar
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+                ) : null}
 
-              <div className="max-w-xs space-y-2">
-                <label
-                  htmlFor="cantidadAccesorios"
-                  className="block text-sm font-medium"
+                <form
+                  onSubmit={handleConfirmarDespacho}
+                  className="space-y-4 border-t border-slate-200 pt-4"
                 >
-                  Cantidad a despachar
-                </label>
-                <Input
-                  id="cantidadAccesorios"
-                  type="number"
-                  min={1}
-                  max={stockAccesorioTotal}
-                  step={1}
-                  value={cantidadAccesorios}
-                  onChange={(event) =>
-                    setCantidadAccesorios(event.target.value)
-                  }
-                  className="min-h-11 tabular-nums"
-                  disabled={enviando}
-                  required
-                />
-              </div>
-            </>
-          )}
-        </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="desp-transp">Transportista *</Label>
+                      <Input
+                        id="desp-transp"
+                        required
+                        disabled={isPending}
+                        value={transportista}
+                        onChange={(e) => setTransportista(e.target.value)}
+                        placeholder="Servientrega / Tramaco / Propio"
+                        className="min-h-11"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="desp-guia">Número de guía *</Label>
+                      <Input
+                        id="desp-guia"
+                        required
+                        disabled={isPending}
+                        value={guiaEnvio}
+                        onChange={(e) => setGuiaEnvio(e.target.value)}
+                        placeholder="GUIA-2026-0001"
+                        className="min-h-11 font-mono tabular-nums"
+                      />
+                    </div>
+                  </div>
 
-        <Button
-          type="submit"
-          disabled={
-            !pedidoSeleccionado ||
-            enviando ||
-            (pedidoSeleccionado.requiereSerie
-              ? !turnoActivo ||
-                pedidoSeleccionado.seriesReservadas.length !==
-                  pedidoSeleccionado.cantidad
-              : !cantidadAccesorios)
-          }
-          className="min-h-11 w-full sm:w-auto"
-        >
-          {enviando ? "Procesando despacho..." : "Confirmar despacho"}
-        </Button>
-      </form>
+                  <div className="flex justify-end">
+                    <Button
+                      type="submit"
+                      disabled={isPending || !serialesCompletos}
+                      className="min-h-11 gap-2 bg-emerald-600 px-5 text-white hover:bg-emerald-700"
+                    >
+                      <PackageCheck className="size-4" />
+                      {isPending ? "Despachando..." : "Confirmar despacho"}
+                    </Button>
+                  </div>
+                </form>
+              </div>
+            ) : null}
+          </>
+        )}
+      </section>
     </div>
   );
 }

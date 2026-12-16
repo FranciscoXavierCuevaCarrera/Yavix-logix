@@ -1,0 +1,419 @@
+"use client";
+
+import { BarChart3, Download } from "lucide-react";
+import { useMemo, useState, useTransition } from "react";
+import { registrarExportacionReporteAction } from "@/actions/reportes.actions";
+import { EstadoChip, type EstadoChipValor } from "@/components/shared/estado_chip";
+import { Button } from "@/components/ui/button";
+
+export type ReporteId = "R1" | "R2" | "R3" | "R4" | "R5";
+type Valor = string | number | boolean;
+
+export type ReporteFila = Record<string, Valor> & {
+  _fecha: string;
+};
+
+export interface ReporteColumna {
+  clave: string;
+  titulo: string;
+  codigo?: boolean;
+  derecha?: boolean;
+}
+
+export interface ReporteFiltro {
+  clave: string;
+  etiqueta: string;
+  opciones: { valor: string; etiqueta: string }[];
+}
+
+export interface ReporteDefinition {
+  id: ReporteId;
+  titulo: string;
+  descripcion: string;
+  columnas: ReporteColumna[];
+  filtros: ReporteFiltro[];
+  mostrarFechas?: boolean;
+  datos: ReporteFila[];
+}
+
+const ESTADOS_CONOCIDOS = new Set<string>([
+  "BORRADOR",
+  "PENDIENTE",
+  "APROBADA",
+  "PARCIAL",
+  "COMPLETADA",
+  "CERRADA_PARCIAL",
+  "CANCELADA",
+  "PENDIENTE_DESPACHO",
+  "EN_PREPARACION",
+  "DESPACHADO",
+  "CANCELADO",
+  "RECIBIDO_CLIENTE",
+  "EN_DIAGNOSTICO",
+  "ENVIADO_PROVEEDOR",
+  "RESUELTO_REEMPLAZO",
+  "RESUELTO_NOTA_CREDITO",
+  "RECHAZADO",
+]);
+
+export default function ReportesClient({
+  reportes,
+  canViewCosts,
+}: {
+  reportes: ReporteDefinition[];
+  canViewCosts: boolean;
+}) {
+  const [isPending, startTransition] = useTransition();
+  const [seleccionado, setSeleccionado] = useState<ReporteId>("R1");
+  const [busqueda, setBusqueda] = useState("");
+  const [filtros, setFiltros] = useState<Record<string, string>>({});
+  const [desde, setDesde] = useState("");
+  const [hasta, setHasta] = useState("");
+  const [pagina, setPagina] = useState(1);
+  const [exportMsg, setExportMsg] = useState<string | null>(null);
+
+  const reporte = reportes.find((item) => item.id === seleccionado) ?? reportes[0];
+
+  const datosFiltrados = useMemo(() => {
+    return reporte.datos.filter((fila) => {
+      const textoFila = Object.entries(fila)
+        .filter(([clave]) => !clave.startsWith("_"))
+        .map(([, valor]) => String(valor))
+        .join(" ")
+        .toLowerCase();
+
+      const coincideBusqueda = textoFila.includes(busqueda.toLowerCase());
+      const coincideFiltros = reporte.filtros.every((filtro) => {
+        const valorSeleccionado = filtros[filtro.clave];
+        return (
+          !valorSeleccionado ||
+          String(fila[filtro.clave] ?? "") === valorSeleccionado
+        );
+      });
+
+      const coincideDesde =
+        !reporte.mostrarFechas || !desde || fila._fecha >= desde;
+      const coincideHasta =
+        !reporte.mostrarFechas || !hasta || fila._fecha <= hasta;
+
+      return (
+        coincideBusqueda &&
+        coincideFiltros &&
+        coincideDesde &&
+        coincideHasta
+      );
+    });
+  }, [reporte, busqueda, filtros, desde, hasta]);
+
+  const filasPorPagina = 12;
+  const totalPaginas = Math.max(
+    1,
+    Math.ceil(datosFiltrados.length / filasPorPagina)
+  );
+  const filasVisibles = datosFiltrados.slice(
+    (pagina - 1) * filasPorPagina,
+    pagina * filasPorPagina
+  );
+
+  function cambiarReporte(id: ReporteId) {
+    setSeleccionado(id);
+    setBusqueda("");
+    setFiltros({});
+    setDesde("");
+    setHasta("");
+    setPagina(1);
+    setExportMsg(null);
+  }
+
+  function limpiarFiltros() {
+    setBusqueda("");
+    setFiltros({});
+    setDesde("");
+    setHasta("");
+    setPagina(1);
+  }
+
+  function exportarCsv() {
+    const headers = reporte.columnas.map((c) => `"${c.titulo}"`).join(",");
+    const rows = datosFiltrados.map((fila) =>
+      reporte.columnas
+        .map((c) => {
+          const val = String(fila[c.clave] ?? "").replace(/"/g, '""');
+          return `"${val}"`;
+        })
+        .join(",")
+    );
+    const csv = [headers, ...rows].join("\n");
+    const blob = new Blob(["\uFEFF" + csv], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${reporte.id}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+
+    startTransition(async () => {
+      const res = await registrarExportacionReporteAction({
+        reporteId: reporte.id,
+        formato: "CSV",
+        totalFilas: datosFiltrados.length,
+      });
+      if (res.ok) {
+        setExportMsg(
+          `Exportación CSV de ${reporte.id} (${datosFiltrados.length} filas) registrada en LogAuditoriaSistema.`
+        );
+      }
+    });
+  }
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-slate-500">
+            <BarChart3 className="size-4 text-slate-700" />
+            Centro Gerencial en Tiempo Real
+          </div>
+          <h1 className="text-2xl font-semibold text-slate-900">
+            Reportes Gerenciales
+          </h1>
+          <p className="text-sm text-slate-600">
+            Agregaciones en vivo sobre PostgreSQL ({canViewCosts ? "con valoración financiera" : "sin costos"}).
+          </p>
+        </div>
+
+        <Button
+          type="button"
+          disabled={isPending || datosFiltrados.length === 0}
+          onClick={exportarCsv}
+          className="min-h-11 gap-2 bg-slate-900 text-white hover:bg-slate-800"
+        >
+          <Download className="size-4" />
+          Exportar CSV ({reporte.id})
+        </Button>
+      </div>
+
+      {exportMsg ? (
+        <div
+          role="status"
+          className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800"
+        >
+          {exportMsg}
+        </div>
+      ) : null}
+
+      <div className="grid gap-3 md:grid-cols-5">
+        {reportes.map((item) => {
+          const activo = item.id === reporte.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => cambiarReporte(item.id)}
+              className={`min-h-11 rounded-xl border p-4 text-left transition ${
+                activo
+                  ? "border-slate-900 bg-slate-900 text-white"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              <div className="font-mono text-xs font-semibold tabular-nums">
+                {item.id}
+              </div>
+              <div className="mt-1 text-sm font-medium">{item.titulo}</div>
+            </button>
+          );
+        })}
+      </div>
+
+      <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-semibold text-slate-900">
+              {reporte.id} — {reporte.titulo}
+            </h2>
+            <p className="text-sm text-slate-600">{reporte.descripcion}</p>
+          </div>
+          <span className="rounded-full bg-slate-100 px-3 py-1 font-mono text-xs font-semibold text-slate-700 tabular-nums">
+            {datosFiltrados.length} registros
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+          <label className="flex min-w-52 flex-1 flex-col gap-1 text-xs font-medium text-slate-700">
+            Buscar
+            <input
+              type="search"
+              value={busqueda}
+              onChange={(e) => {
+                setBusqueda(e.target.value);
+                setPagina(1);
+              }}
+              placeholder="Filtrar por texto, SKU, serie o código..."
+              className="min-h-11 rounded-md border border-slate-300 bg-white px-3 text-sm font-normal"
+            />
+          </label>
+
+          {reporte.filtros.map((filtro) => (
+            <label
+              key={filtro.clave}
+              className="flex flex-col gap-1 text-xs font-medium text-slate-700"
+            >
+              {filtro.etiqueta}
+              <select
+                value={filtros[filtro.clave] ?? ""}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setFiltros((prev) => ({ ...prev, [filtro.clave]: val }));
+                  setPagina(1);
+                }}
+                className="min-h-11 rounded-md border border-slate-300 bg-white px-3 text-sm font-normal"
+              >
+                <option value="">Todos</option>
+                {filtro.opciones.map((op) => (
+                  <option key={op.valor} value={op.valor}>
+                    {op.etiqueta}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+
+          {reporte.mostrarFechas ? (
+            <>
+              <label className="flex flex-col gap-1 text-xs font-medium text-slate-700">
+                Desde
+                <input
+                  type="date"
+                  value={desde}
+                  onChange={(e) => {
+                    setDesde(e.target.value);
+                    setPagina(1);
+                  }}
+                  className="min-h-11 rounded-md border border-slate-300 bg-white px-2 text-sm font-normal"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1 text-xs font-medium text-slate-700">
+                Hasta
+                <input
+                  type="date"
+                  value={hasta}
+                  onChange={(e) => {
+                    setHasta(e.target.value);
+                    setPagina(1);
+                  }}
+                  className="min-h-11 rounded-md border border-slate-300 bg-white px-2 text-sm font-normal"
+                />
+              </label>
+            </>
+          ) : null}
+
+          <button
+            type="button"
+            onClick={limpiarFiltros}
+            className="min-h-11 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-100"
+          >
+            Limpiar filtros
+          </button>
+        </div>
+
+        <div className="overflow-x-auto rounded-lg border border-slate-200">
+          <table className="w-full min-w-max text-left text-sm">
+            <thead className="bg-slate-100 text-xs uppercase text-slate-600">
+              <tr>
+                {reporte.columnas.map((columna) => (
+                  <th
+                    key={columna.clave}
+                    className={`whitespace-nowrap px-3 py-3 font-semibold ${
+                      columna.derecha ? "text-right" : ""
+                    }`}
+                  >
+                    {columna.titulo}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filasVisibles.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={reporte.columnas.length}
+                    className="px-4 py-10 text-center text-sm text-slate-500"
+                  >
+                    No se encontraron resultados.
+                  </td>
+                </tr>
+              ) : (
+                filasVisibles.map((fila, indice) => (
+                  <tr
+                    key={`${seleccionado}-${indice}`}
+                    className="hover:bg-slate-50"
+                  >
+                    {reporte.columnas.map((columna) => {
+                      const valor = fila[columna.clave];
+                      return (
+                        <td
+                          key={columna.clave}
+                          className={`whitespace-nowrap px-3 py-3 text-slate-700 ${
+                            columna.codigo ? "font-mono tabular-nums" : ""
+                          } ${
+                            columna.derecha ? "text-right tabular-nums" : ""
+                          }`}
+                        >
+                          {columna.clave === "estado" &&
+                          typeof valor === "string" &&
+                          ESTADOS_CONOCIDOS.has(valor) ? (
+                            <EstadoChip estado={valor as EstadoChipValor} />
+                          ) : columna.clave === "estadoAlerta" ? (
+                            <span
+                              className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+                                valor === "Stock bajo"
+                                  ? "border-amber-200 bg-amber-100 text-amber-800"
+                                  : "border-emerald-200 bg-emerald-100 text-emerald-800"
+                              }`}
+                            >
+                              {String(valor ?? "—")}
+                            </span>
+                          ) : (
+                            String(valor ?? "—")
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
+          <span>
+            {datosFiltrados.length} resultados · Página {pagina} de{" "}
+            {totalPaginas}
+          </span>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={pagina <= 1}
+              onClick={() => setPagina((a) => a - 1)}
+              className="min-h-11 rounded-md border border-slate-300 px-3 py-2 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Anterior
+            </button>
+            <button
+              type="button"
+              disabled={pagina >= totalPaginas}
+              onClick={() => setPagina((a) => a + 1)}
+              className="min-h-11 rounded-md border border-slate-300 px-3 py-2 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Siguiente
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
