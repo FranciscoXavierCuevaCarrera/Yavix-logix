@@ -1,37 +1,27 @@
-import { type ReactNode, Suspense } from "react";
-import { DashboardShell } from "@/components/layout/dashboard-shell";
-import { requirePageAuth } from "@/lib/auth-guard";
-import { getAuthorizedNavItems } from "@/lib/navigation";
+import type { ReactNode } from "react";
+import { redirect } from "next/navigation";
+import { Sidebar } from "@/components/layout/sidebar";
+import { RolProvider } from "@/lib/rol-context";
+import { obtenerRolActual } from "@/lib/session";
 
-async function AuthenticatedDashboardContent({
+export default async function DashboardLayout({
   children,
 }: {
   children: ReactNode;
 }) {
-  const user = await requirePageAuth();
-  const navItems = getAuthorizedNavItems(user.rol);
+  // Sesión simulada: el rol viene de la cookie. Sin rol válido, vuelve al login.
+  const rol = await obtenerRolActual();
+
+  if (rol === null) {
+    redirect("/login");
+  }
 
   return (
-    <DashboardShell user={user} navItems={navItems}>
-      {children}
-    </DashboardShell>
-  );
-}
-
-export default function DashboardLayout({
-  children,
-}: Readonly<{
-  children: ReactNode;
-}>) {
-  return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
-          Validando sesión...
-        </div>
-      }
-    >
-      <AuthenticatedDashboardContent>{children}</AuthenticatedDashboardContent>
-    </Suspense>
+    <RolProvider rol={rol}>
+      <div className="flex min-h-screen bg-slate-50">
+        <Sidebar rol={rol} />
+        <main className="ml-64 min-w-0 flex-1 p-6 md:p-8">{children}</main>
+      </div>
+    </RolProvider>
   );
 }
