@@ -27,8 +27,8 @@
 
 ## Fase 6: Reportes Gerenciales Bajo Demanda (Bloque 3)
 - [x] **6:** Centro `/reportes` (`src/app/(dashboard)/reportes/` y `src/actions/reportes.actions.ts`) exclusivo `GERENTE`, conectado a agregaciones en tiempo real sobre PostgreSQL (R1–R5), con respeto a `puedeVerCostos` y exportación CSV auditada en `LogAuditoriaSistema`.
-- [ ] **6:** Exportación binaria `.xlsx` (`exceljs`) y `.pdf` (`@react-pdf/renderer`).
+- [x] **6:** Exportación binaria `.xlsx` (`exceljs`) y `.pdf` (`@react-pdf/renderer`) vía `src/app/api/reportes/export/route.ts`, `src/lib/pdf/reporte-pdf.tsx` y `src/app/(dashboard)/reportes/reportes-client.tsx` (protegida para `GERENTE`, con respeto a `puedeVerCostos` y auditoría `EXPORTAR_REPORTE`).
 
 ## Fase 7: Endurecimiento, Concurrencia y LOPDP
 - [ ] **7:** Pruebas automatizadas de concurrencia sobre escaneo simultáneo (`updateMany` + `count === 1`) y suite E2E.
-- [ ] **7:** Acción de anonimización LOPDP en `/admin`.
+- [x] **7:** Acción de anonimización LOPDP en `/admin` (`anonimizarPedidoLopdpAction` en `src/actions/admin.actions.ts`, `src/components/admin/lopdp-panel.tsx` y pestaña `Privacidad LOPDP` en `src/app/(dashboard)/admin/page.tsx`), exclusiva para `ADMIN`, transaccional y auditada en `LogAuditoriaSistema` (`ANONIMIZAR_PII` sin PII original).

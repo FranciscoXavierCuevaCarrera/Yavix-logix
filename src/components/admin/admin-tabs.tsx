@@ -2,6 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { AuditLogViewer } from "@/components/admin/audit-log-viewer";
+import {
+  type AdminLopdpPedidoRow,
+  LopdpPanel,
+} from "@/components/admin/lopdp-panel";
 import { type AdminUserRow, UsersPanel } from "@/components/admin/users-panel";
 import {
   type AdminBodegaRow,
@@ -21,6 +25,7 @@ interface AdminTabsProps {
     accion: string;
     usuarioId: string;
   };
+  lopdpPedidos: AdminLopdpPedidoRow[];
 }
 
 export function AdminTabs({
@@ -30,6 +35,7 @@ export function AdminTabs({
   bodegas,
   auditData,
   auditFilters,
+  lopdpPedidos,
 }: AdminTabsProps) {
   const router = useRouter();
 
@@ -41,6 +47,10 @@ export function AdminTabs({
     router.push(`/admin?tab=${nextTab}`);
   };
 
+  const lopdpPendientes = lopdpPedidos.filter(
+    (p) => !p.clienteAnonimizado
+  ).length;
+
   return (
     <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
       <TabsList>
@@ -50,6 +60,9 @@ export function AdminTabs({
         </TabsTrigger>
         <TabsTrigger value="auditoria">
           Auditoría del Sistema ({auditData.total})
+        </TabsTrigger>
+        <TabsTrigger value="lopdp">
+          Privacidad LOPDP ({lopdpPendientes})
         </TabsTrigger>
       </TabsList>
 
@@ -77,6 +90,10 @@ export function AdminTabs({
           basePath="/admin"
           preserveTab="auditoria"
         />
+      </TabsContent>
+
+      <TabsContent value="lopdp">
+        <LopdpPanel pedidos={lopdpPedidos} />
       </TabsContent>
     </Tabs>
   );

@@ -1,6 +1,6 @@
 "use server";
 
-import { Rol } from "@prisma/client";
+import { EstadoPedido, EstadoRMA, Rol } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -466,5 +466,189 @@ export async function toggleUsuarioActivoAction(
     };
   } catch (error: unknown) {
     return toActionError(error, "No se pudo cambiar el estado del usuario.");
+  }
+}
+
+const RETENTION_YEARS_SRI = 7;
+
+const OPEN_RMA_STATES: EstadoRMA[] = [
+  EstadoRMA.RECIBIDO_CLIENTE,
+  EstadoRMA.EN_DIAGNOSTICO,
+  EstadoRMA.ENVIADO_PROVEEDOR,
+];
+
+function addYears(date: Date, years: number): Date {
+  const copy = new Date(date.getTime());
+  copy.setFullYear(copy.getFullYear() + years);
+  return copy;
+}
+
+const anonimizarPedidoLopdpSchema = z.object({
+  pedidoId: z.string().cuid("ID de pedido inválido."),
+  motivo: z
+    .string()
+    .trim()
+    .min(10, "El motivo legal u operativo debe tener al menos 10 caracteres.")
+    .max(500, "El motivo no puede superar los 500 caracteres."),
+  confirmacion: z
+    .string()
+    .trim()
+    .refine((val) => val === "ANONIMIZAR", {
+      message:
+        "Debes escribir exactamente ANONIMIZAR para confirmar la operación irreversible.",
+    }),
+  confirmacionExcepcionLegal: z.boolean().default(false),
+});
+
+export async function anonimizarPedidoLopdpAction(
+  input: unknown
+): Promise<ActionResult<{ id: string; codigo: string }>> {
+  try {
+    const actor = await requireAuth([Rol.ADMIN]);
+    const parsed = anonimizarPedidoLopdpSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error:
+          parsed.error.issues[0]?.message ??
+          "Datos de anonimización LOPDP inválidos.",
+      };
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const pedido = await tx.pedidoVenta.findUnique({
+        where: { id: parsed.data.pedidoId },
+        select: {
+          id: true,
+          codigo: true,
+          estado: true,
+          clienteAnonimizado: true,
+          fechaDespacho: true,
+          createdAt: true,
+          unidades: {
+            select: {
+              id: true,
+              fechaFinGarantiaCliente: true,
+            },
+          },
+        },
+      });
+
+      if (!pedido) {
+        throw new Error("El pedido especificado no existe.");
+      }
+
+      if (pedido.clienteAnonimizado) {
+        throw new Error(
+          `El pedido ${pedido.codigo} ya fue anonimizado previamente.`
+        );
+      }
+
+      if (
+        pedido.estado !== EstadoPedido.DESPACHADO &&
+        pedido.estado !== EstadoPedido.CANCELADO
+      ) {
+        throw new Error(
+          `El pedido ${pedido.codigo} se encuentra en estado ${pedido.estado}. Solo se pueden anonimizar pedidos cerrados (DESPACHADO o CANCELADO).`
+        );
+      }
+
+      const casosRMAAbiertos = await tx.casoRMA.count({
+        where: {
+          OR: [
+            { unidadFisica: { pedidoVentaId: pedido.id } },
+            { unidadReemplazo: { pedidoVentaId: pedido.id } },
+          ],
+          estado: { in: OPEN_RMA_STATES },
+        },
+      });
+
+      if (casosRMAAbiertos > 0) {
+        throw new Error(
+          `El pedido ${pedido.codigo} tiene ${casosRMAAbiertos} caso(s) RMA abierto(s). Cierra todos los RMA antes de anonimizar.`
+        );
+      }
+
+      const now = new Date();
+      const unidadConGarantiaVigente = pedido.unidades.find(
+        (unidad) =>
+          unidad.fechaFinGarantiaCliente !== null &&
+          unidad.fechaFinGarantiaCliente > now
+      );
+
+      if (unidadConGarantiaVigente) {
+        throw new Error(
+          `El pedido ${pedido.codigo} mantiene garantías de cliente vigentes (hasta ${unidadConGarantiaVigente.fechaFinGarantiaCliente?.toISOString().slice(0, 10)}).`
+        );
+      }
+
+      const fechaBase = pedido.fechaDespacho ?? pedido.createdAt;
+      const fechaFinRetencion = addYears(fechaBase, RETENTION_YEARS_SRI);
+      const plazoTributarioCumplido = fechaFinRetencion <= now;
+
+      if (!plazoTributarioCumplido && !parsed.data.confirmacionExcepcionLegal) {
+        throw new Error(
+          `El pedido ${pedido.codigo} aún está dentro del plazo legal de retención tributaria SRI (${RETENTION_YEARS_SRI} años, hasta ${fechaFinRetencion.toISOString().slice(0, 10)}). Confirma la excepción legal LOPDP para proceder.`
+        );
+      }
+
+      const updated = await tx.pedidoVenta.updateMany({
+        where: {
+          id: pedido.id,
+          clienteAnonimizado: false,
+        },
+        data: {
+          clienteNombre: "CLIENTE ANONIMIZADO",
+          clienteDocumento: "0000000000",
+          clienteTelefono: null,
+          clienteDireccion: "ANONIMIZADO",
+          clienteAnonimizado: true,
+        },
+      });
+
+      if (updated.count !== 1) {
+        throw new Error(
+          "El pedido fue anonimizado o modificado concurrentemente por otro usuario."
+        );
+      }
+
+      await registrarAuditoriaSistema({
+        usuarioId: actor.id,
+        rol: actor.rol,
+        modulo: "SEGURIDAD_LOPDP",
+        accion: "ANONIMIZAR_PII",
+        entidad: "PedidoVenta",
+        entidadId: pedido.id,
+        detalleJson: {
+          pedidoCodigo: pedido.codigo,
+          estadoPedido: pedido.estado,
+          plazoTributarioCumplido,
+          excepcionLegalAplicada:
+            !plazoTributarioCumplido && parsed.data.confirmacionExcepcionLegal,
+          fechaFinRetencionSRI: fechaFinRetencion.toISOString().slice(0, 10),
+          unidadesAsociadas: pedido.unidades.length,
+          motivo: parsed.data.motivo,
+        },
+        tx,
+      });
+
+      return { id: pedido.id, codigo: pedido.codigo };
+    });
+
+    revalidatePath("/admin");
+    revalidatePath("/admin/auditoria");
+    revalidatePath("/pedidos");
+    revalidatePath("/reportes");
+
+    return {
+      ok: true,
+      data: result,
+      message: `Datos personales del pedido ${result.codigo} anonimizados irreversiblemente conforme LOPDP.`,
+    };
+  } catch (error: unknown) {
+    return toActionError(
+      error,
+      "No se pudo completar la anonimización LOPDP del pedido."
+    );
   }
 }

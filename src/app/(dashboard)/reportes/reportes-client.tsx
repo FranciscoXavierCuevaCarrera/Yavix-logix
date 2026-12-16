@@ -1,40 +1,21 @@
 "use client";
 
-import { BarChart3, Download } from "lucide-react";
-import { useMemo, useState, useTransition } from "react";
-import { registrarExportacionReporteAction } from "@/actions/reportes.actions";
+import { BarChart3, FileSpreadsheet, FileText } from "lucide-react";
+import { useMemo, useState } from "react";
 import { EstadoChip, type EstadoChipValor } from "@/components/shared/estado_chip";
 import { Button } from "@/components/ui/button";
+import {
+  filterReporteRows,
+  type ReporteDefinition,
+  type ReporteId,
+} from "@/lib/reportes-shared";
 
-export type ReporteId = "R1" | "R2" | "R3" | "R4" | "R5";
-type Valor = string | number | boolean;
-
-export type ReporteFila = Record<string, Valor> & {
-  _fecha: string;
-};
-
-export interface ReporteColumna {
-  clave: string;
-  titulo: string;
-  codigo?: boolean;
-  derecha?: boolean;
-}
-
-export interface ReporteFiltro {
-  clave: string;
-  etiqueta: string;
-  opciones: { valor: string; etiqueta: string }[];
-}
-
-export interface ReporteDefinition {
-  id: ReporteId;
-  titulo: string;
-  descripcion: string;
-  columnas: ReporteColumna[];
-  filtros: ReporteFiltro[];
-  mostrarFechas?: boolean;
-  datos: ReporteFila[];
-}
+export type { ReporteDefinition, ReporteId };
+export type {
+  ReporteColumna,
+  ReporteFila,
+  ReporteFiltro,
+} from "@/lib/reportes-shared";
 
 const ESTADOS_CONOCIDOS = new Set<string>([
   "BORRADOR",
@@ -63,47 +44,33 @@ export default function ReportesClient({
   reportes: ReporteDefinition[];
   canViewCosts: boolean;
 }) {
-  const [isPending, startTransition] = useTransition();
   const [seleccionado, setSeleccionado] = useState<ReporteId>("R1");
   const [busqueda, setBusqueda] = useState("");
   const [filtros, setFiltros] = useState<Record<string, string>>({});
   const [desde, setDesde] = useState("");
   const [hasta, setHasta] = useState("");
   const [pagina, setPagina] = useState(1);
-  const [exportMsg, setExportMsg] = useState<string | null>(null);
+  const [exportingFormat, setExportingFormat] = useState<
+    "XLSX" | "PDF" | null
+  >(null);
+  const [exportFeedback, setExportFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
-  const reporte = reportes.find((item) => item.id === seleccionado) ?? reportes[0];
+  const reporte =
+    reportes.find((item) => item.id === seleccionado) ?? reportes[0];
 
-  const datosFiltrados = useMemo(() => {
-    return reporte.datos.filter((fila) => {
-      const textoFila = Object.entries(fila)
-        .filter(([clave]) => !clave.startsWith("_"))
-        .map(([, valor]) => String(valor))
-        .join(" ")
-        .toLowerCase();
-
-      const coincideBusqueda = textoFila.includes(busqueda.toLowerCase());
-      const coincideFiltros = reporte.filtros.every((filtro) => {
-        const valorSeleccionado = filtros[filtro.clave];
-        return (
-          !valorSeleccionado ||
-          String(fila[filtro.clave] ?? "") === valorSeleccionado
-        );
-      });
-
-      const coincideDesde =
-        !reporte.mostrarFechas || !desde || fila._fecha >= desde;
-      const coincideHasta =
-        !reporte.mostrarFechas || !hasta || fila._fecha <= hasta;
-
-      return (
-        coincideBusqueda &&
-        coincideFiltros &&
-        coincideDesde &&
-        coincideHasta
-      );
-    });
-  }, [reporte, busqueda, filtros, desde, hasta]);
+  const datosFiltrados = useMemo(
+    () =>
+      filterReporteRows(reporte, {
+        q: busqueda,
+        desde,
+        hasta,
+        filtros,
+      }),
+    [reporte, busqueda, filtros, desde, hasta]
+  );
 
   const filasPorPagina = 12;
   const totalPaginas = Math.max(
@@ -122,7 +89,7 @@ export default function ReportesClient({
     setDesde("");
     setHasta("");
     setPagina(1);
-    setExportMsg(null);
+    setExportFeedback(null);
   }
 
   function limpiarFiltros() {
@@ -133,39 +100,57 @@ export default function ReportesClient({
     setPagina(1);
   }
 
-  function exportarCsv() {
-    const headers = reporte.columnas.map((c) => `"${c.titulo}"`).join(",");
-    const rows = datosFiltrados.map((fila) =>
-      reporte.columnas
-        .map((c) => {
-          const val = String(fila[c.clave] ?? "").replace(/"/g, '""');
-          return `"${val}"`;
-        })
-        .join(",")
-    );
-    const csv = [headers, ...rows].join("\n");
-    const blob = new Blob(["\uFEFF" + csv], {
-      type: "text/csv;charset=utf-8;",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${reporte.id}-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+  async function descargarReporte(formato: "XLSX" | "PDF") {
+    setExportingFormat(formato);
+    setExportFeedback(null);
 
-    startTransition(async () => {
-      const res = await registrarExportacionReporteAction({
-        reporteId: reporte.id,
-        formato: "CSV",
-        totalFilas: datosFiltrados.length,
+    try {
+      const response = await fetch("/api/reportes/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          reporteId: reporte.id,
+          formato,
+          q: busqueda.trim() || undefined,
+          desde: desde || undefined,
+          hasta: hasta || undefined,
+          filtros,
+        }),
       });
-      if (res.ok) {
-        setExportMsg(
-          `Exportación CSV de ${reporte.id} (${datosFiltrados.length} filas) registrada en LogAuditoriaSistema.`
+
+      if (!response.ok) {
+        const errBody = (await response.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        throw new Error(
+          errBody?.error ?? `No se pudo generar el archivo ${formato}.`
         );
       }
-    });
+
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const ext = formato === "XLSX" ? "xlsx" : "pdf";
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `yavix-${reporte.id}-${new Date().toISOString().slice(0, 10)}.${ext}`;
+      a.click();
+      URL.revokeObjectURL(url);
+
+      setExportFeedback({
+        type: "success",
+        text: `Reporte ${reporte.id} exportado en .${ext} y auditado en LogAuditoriaSistema.`,
+      });
+    } catch (error: unknown) {
+      setExportFeedback({
+        type: "error",
+        text:
+          error instanceof Error
+            ? error.message
+            : `Error al exportar en formato ${formato}.`,
+      });
+    } finally {
+      setExportingFormat(null);
+    }
   }
 
   return (
@@ -184,23 +169,44 @@ export default function ReportesClient({
           </p>
         </div>
 
-        <Button
-          type="button"
-          disabled={isPending || datosFiltrados.length === 0}
-          onClick={exportarCsv}
-          className="min-h-11 gap-2 bg-slate-900 text-white hover:bg-slate-800"
-        >
-          <Download className="size-4" />
-          Exportar CSV ({reporte.id})
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={exportingFormat !== null}
+            onClick={() => void descargarReporte("XLSX")}
+            className="min-h-11 gap-2 border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100"
+          >
+            <FileSpreadsheet className="size-4" />
+            {exportingFormat === "XLSX"
+              ? "Generando .xlsx..."
+              : `Exportar .xlsx (${reporte.id})`}
+          </Button>
+
+          <Button
+            type="button"
+            disabled={exportingFormat !== null}
+            onClick={() => void descargarReporte("PDF")}
+            className="min-h-11 gap-2 bg-slate-900 text-white hover:bg-slate-800"
+          >
+            <FileText className="size-4" />
+            {exportingFormat === "PDF"
+              ? "Generando .pdf..."
+              : `Exportar .pdf (${reporte.id})`}
+          </Button>
+        </div>
       </div>
 
-      {exportMsg ? (
+      {exportFeedback ? (
         <div
-          role="status"
-          className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800"
+          role={exportFeedback.type === "error" ? "alert" : "status"}
+          className={
+            exportFeedback.type === "error"
+              ? "rounded-lg border border-rose-300 bg-rose-50 px-4 py-2.5 text-sm text-rose-800"
+              : "rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800"
+          }
         >
-          {exportMsg}
+          {exportFeedback.text}
         </div>
       ) : null}
 
